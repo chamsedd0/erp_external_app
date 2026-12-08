@@ -1,6 +1,12 @@
 'use client';
 
+/*
+ * Shadow console primitives. Every colour, radius and duration comes from the
+ * tokens in app/globals.css; see DESIGN-SYSTEM.md for the rules.
+ */
+
 import React, { useState, useEffect, CSSProperties } from 'react';
+import { statusMeta } from '@/lib/status';
 
 // ── Button ────────────────────────────────────────────────────────────────────
 
@@ -14,6 +20,20 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
     rightIcon?: React.ReactNode;
 }
 
+const BUTTON_SIZES: Record<ButtonSize, { height: number; paddingX: number; fontSize: number }> = {
+    sm: { height: 32, paddingX: 12, fontSize: 13 },
+    md: { height: 36, paddingX: 16, fontSize: 14 },
+    lg: { height: 40, paddingX: 20, fontSize: 14 },
+};
+
+const BUTTON_VARIANTS: Record<ButtonVariant, { bg: string; color: string; border: string; hoverBg: string }> = {
+    default:   { bg: 'var(--accent)',  color: '#FFFFFF',       border: 'var(--accent)',      hoverBg: 'var(--accent-hover)' },
+    secondary: { bg: 'var(--surface)', color: 'var(--text)',   border: 'var(--line-strong)', hoverBg: 'var(--bg-subtle)' },
+    outline:   { bg: 'var(--surface)', color: 'var(--text)',   border: 'var(--line-strong)', hoverBg: 'var(--bg-subtle)' },
+    ghost:     { bg: 'transparent',    color: 'var(--text-2)', border: 'transparent',        hoverBg: 'var(--raised)' },
+    danger:    { bg: 'var(--neg)',     color: '#FFFFFF',       border: 'var(--neg)',         hoverBg: '#A92826' },
+};
+
 export function Btn({
     variant = 'default',
     size = 'md',
@@ -24,20 +44,8 @@ export function Btn({
     disabled,
     ...rest
 }: ButtonProps) {
-    const sizes: Record<ButtonSize, { height: number; paddingX: number; fontSize: number; gap: number }> = {
-        md: { height: 36, paddingX: 16, fontSize: 14, gap: 6 },
-        sm: { height: 30, paddingX: 12, fontSize: 13, gap: 5 },
-        lg: { height: 40, paddingX: 18, fontSize: 14, gap: 8 },
-    };
-    const variants: Record<ButtonVariant, { bg: string; color: string; border: string; hoverBg: string }> = {
-        default:   { bg: '#0F172A', color: '#fff',     border: '#0F172A', hoverBg: '#1E293B' },
-        secondary: { bg: '#fff',    color: '#0F172A',  border: '#E2E8F0', hoverBg: '#F8FAFC' },
-        ghost:     { bg: 'transparent', color: '#475569', border: 'transparent', hoverBg: '#F1F5F9' },
-        danger:    { bg: '#DC2626', color: '#fff',     border: '#DC2626', hoverBg: '#B91C1C' },
-        outline:   { bg: '#fff',    color: '#0F172A',  border: '#CBD5E1', hoverBg: '#F8FAFC' },
-    };
-    const s = sizes[size];
-    const v = variants[variant];
+    const s = BUTTON_SIZES[size];
+    const v = BUTTON_VARIANTS[variant];
     const [hover, setHover] = useState(false);
 
     return (
@@ -54,14 +62,14 @@ export function Btn({
                 background: hover && !disabled ? v.hoverBg : v.bg,
                 color: v.color,
                 border: `1px solid ${v.border}`,
-                borderRadius: 8,
+                borderRadius: 'var(--r-control)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: s.gap,
+                gap: 8,
                 cursor: disabled ? 'not-allowed' : 'pointer',
                 opacity: disabled ? 0.5 : 1,
-                transition: 'background 120ms ease, transform 80ms ease',
+                transition: 'background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease)',
                 whiteSpace: 'nowrap',
                 fontFamily: 'inherit',
                 ...style,
@@ -91,13 +99,11 @@ export function DSCard({ children, style, hoverable, onClick, padding }: CardPro
             onMouseEnter={() => setHover(true)}
             onMouseLeave={() => setHover(false)}
             style={{
-                background: '#fff',
-                border: `1px solid ${hoverable && hover ? '#CBD5E1' : '#E2E8F0'}`,
-                borderRadius: 12,
-                boxShadow: hoverable && hover
-                    ? '0 4px 14px rgba(15,23,42,0.06)'
-                    : '0 1px 3px rgba(15,23,42,0.04)',
-                transition: 'box-shadow 150ms ease, border-color 150ms ease',
+                background: 'var(--surface)',
+                border: `1px solid ${hoverable && hover ? 'var(--line-strong)' : 'var(--line)'}`,
+                borderRadius: 'var(--r-card)',
+                boxShadow: 'var(--shadow-sm)',
+                transition: 'border-color var(--t-fast) var(--ease)',
                 cursor: onClick ? 'pointer' : 'default',
                 padding,
                 ...style,
@@ -120,10 +126,10 @@ export function DSCardHeader({
     style?: CSSProperties;
 }) {
     return (
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', padding: '20px 20px 12px', ...style }}>
-            <div>
-                <div style={{ fontSize: 14, fontWeight: 600, color: '#0F172A' }}>{title}</div>
-                {subtitle && <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 2 }}>{subtitle}</div>}
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, padding: '20px 20px 12px', ...style }}>
+            <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--text)' }}>{title}</div>
+                {subtitle && <div style={{ fontSize: 13, color: 'var(--text-3)', marginTop: 2 }}>{subtitle}</div>}
             </div>
             {action}
         </div>
@@ -134,46 +140,38 @@ export function DSCardContent({ children, style }: { children: React.ReactNode; 
     return <div style={{ padding: '0 20px 20px', ...style }}>{children}</div>;
 }
 
-// ── Badges ────────────────────────────────────────────────────────────────────
+// ── Status (signature: octagon marker) ───────────────────────────────────────
 
-type StatusKey = 'active' | 'trial' | 'overdue' | 'suspended' | 'cancelled' | 'draft';
-type PlanKey = 'starter' | 'professional' | 'enterprise';
-
-const STATUS_STYLES: Record<StatusKey, { bg: string; text: string; border: string }> = {
-    active:    { bg: '#D1FAE5', text: '#065F46', border: '#6EE7B7' },
-    trial:     { bg: '#FEF3C7', text: '#92400E', border: '#FCD34D' },
-    overdue:   { bg: '#FEE2E2', text: '#991B1B', border: '#FCA5A5' },
-    suspended: { bg: '#F1F5F9', text: '#475569', border: '#CBD5E1' },
-    cancelled: { bg: '#F1F5F9', text: '#6B7280', border: '#E2E8F0' },
-    draft:     { bg: '#FFF7ED', text: '#9A3412', border: '#FED7AA' },
-};
-const PLAN_STYLES: Record<PlanKey, { bg: string; text: string; border: string }> = {
-    starter:      { bg: '#F1F5F9', text: '#475569', border: '#E2E8F0' },
-    professional: { bg: '#EFF6FF', text: '#1D4ED8', border: '#BFDBFE' },
-    enterprise:   { bg: '#FFFBEB', text: '#92400E', border: '#FDE68A' },
-};
-
-const pillStyle: CSSProperties = {
-    display: 'inline-flex', alignItems: 'center',
-    height: 20, padding: '0 8px',
-    fontSize: 11, fontWeight: 500, letterSpacing: 0.4, textTransform: 'uppercase',
-    borderRadius: 999,
-};
+// Labels live in @/lib/status so server components can read them too.
+export { STATUS_META, statusMeta } from '@/lib/status';
 
 export function DSStatusBadge({ status }: { status: string }) {
-    const s = STATUS_STYLES[status as StatusKey] ?? STATUS_STYLES.suspended;
+    const s = statusMeta(status);
     return (
-        <span style={{ ...pillStyle, background: s.bg, color: s.text, border: `1px solid ${s.border}` }}>
-            {status}
+        <span
+            title={s.meaning || undefined}
+            style={{
+                display: 'inline-flex', alignItems: 'center', gap: 8,
+                fontSize: 13, fontWeight: 500, color: 'var(--text)', whiteSpace: 'nowrap',
+            }}
+        >
+            <span className="oct" style={{ color: s.color }} />
+            {s.label}
         </span>
     );
 }
 
 export function DSPlanBadge({ plan }: { plan: string }) {
-    const s = PLAN_STYLES[plan as PlanKey] ?? PLAN_STYLES.starter;
+    const label = plan ? plan.charAt(0).toUpperCase() + plan.slice(1).replace(/[-_]/g, ' ') : '—';
     return (
-        <span style={{ ...pillStyle, background: s.bg, color: s.text, border: `1px solid ${s.border}` }}>
-            {plan}
+        <span style={{
+            display: 'inline-flex', alignItems: 'center',
+            height: 22, padding: '0 8px',
+            fontSize: 12, fontWeight: 500, color: 'var(--text-2)',
+            background: 'var(--raised)', borderRadius: 'var(--r-tag)',
+            whiteSpace: 'nowrap',
+        }}>
+            {label}
         </span>
     );
 }
@@ -189,20 +187,13 @@ export function DSHealthDot({
     label?: string;
     latencyMs?: number;
 }) {
-    const colors = { online: '#10B981', error: '#EF4444', unknown: '#94A3B8' };
-    const c = colors[state];
+    const colors = { online: 'var(--pos)', error: 'var(--neg)', unknown: 'var(--text-3)' };
     const text = label
-        ?? (state === 'online' ? `Online${latencyMs ? ` (${latencyMs}ms)` : ''}` : state === 'error' ? 'Error' : 'Checking…');
+        ?? (state === 'online' ? `Connected${latencyMs ? ` · ${latencyMs} ms` : ''}` : state === 'error' ? 'Not reachable' : 'Checking');
     return (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span
-                className={state === 'unknown' ? 'pulse-dot' : ''}
-                style={{
-                    width: 8, height: 8, borderRadius: 999, background: c, flexShrink: 0,
-                    boxShadow: state === 'online' ? '0 0 0 3px rgba(16,185,129,0.15)' : 'none',
-                }}
-            />
-            <span style={{ fontSize: 12, color: '#64748B' }}>{text}</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <span className={`oct${state === 'unknown' ? ' pulse-dot' : ''}`} style={{ color: colors[state] }} />
+            <span style={{ fontSize: 13, color: 'var(--text-2)' }}>{text}</span>
         </span>
     );
 }
@@ -210,34 +201,25 @@ export function DSHealthDot({
 // ── Renewal badge ─────────────────────────────────────────────────────────────
 
 export function DSRenewalBadge({ date }: { date: string }) {
-    if (!date) return <span style={{ fontSize: 13, color: '#94A3B8' }}>Pending activation</span>;
-    const today = new Date();
-    const target = new Date(date);
-    const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
-    const dateStr = target.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    if (!date) return <span style={{ fontSize: 13, color: 'var(--text-3)' }}>Not activated</span>;
+    const diffDays = Math.round((new Date(date).getTime() - Date.now()) / 86400000);
+    const dateStr = new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
     if (diffDays < 0) {
         return (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#DC2626', fontSize: 13, fontWeight: 500 }}>
-                {/* AlertCircle inline */}
-                <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-                    <circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>
-                </svg>
-                {dateStr} <span style={{ color: '#B91C1C' }}>({Math.abs(diffDays)}d overdue)</span>
+            <span style={{ fontSize: 13, color: 'var(--neg)', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                {dateStr} <span style={{ fontWeight: 400 }}>· {Math.abs(diffDays)} days late</span>
             </span>
         );
     }
     if (diffDays <= 7) {
         return (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#D97706', fontSize: 13, fontWeight: 500 }}>
-                <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-                    <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
-                </svg>
-                {dateStr} <span style={{ color: '#92400E' }}>({diffDays}d)</span>
+            <span style={{ fontSize: 13, color: 'var(--warn)', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                {dateStr} <span style={{ fontWeight: 400 }}>· in {diffDays} {diffDays === 1 ? 'day' : 'days'}</span>
             </span>
         );
     }
-    return <span style={{ color: '#475569', fontSize: 13 }}>{dateStr}</span>;
+    return <span style={{ color: 'var(--text-2)', fontSize: 13, whiteSpace: 'nowrap' }}>{dateStr}</span>;
 }
 
 // ── Form fields ───────────────────────────────────────────────────────────────
@@ -256,26 +238,34 @@ export function DSField({
     children: React.ReactNode;
 }) {
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {label && (
-                <label style={{ fontSize: 13, fontWeight: 500, color: '#334155' }}>
-                    {label}{required && <span style={{ color: '#EF4444', marginLeft: 2 }}>*</span>}
+                <label style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>
+                    {label}{required && <span style={{ color: 'var(--neg)', marginLeft: 2 }}>*</span>}
                 </label>
             )}
             {children}
             {error ? (
-                <div style={{ fontSize: 12, color: '#B91C1C', display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>
-                    </svg>
-                    {error}
-                </div>
+                <div style={{ fontSize: 12, color: 'var(--neg)' }}>{error}</div>
             ) : hint ? (
-                <div style={{ fontSize: 12, color: '#94A3B8' }}>{hint}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-3)' }}>{hint}</div>
             ) : null}
         </div>
     );
 }
+
+const controlStyle = (focus: boolean, error?: string): CSSProperties => ({
+    width: '100%',
+    fontSize: 14,
+    color: 'var(--text)',
+    background: error ? 'var(--neg-soft)' : 'var(--surface)',
+    border: `1px solid ${error ? 'var(--neg-line)' : focus ? 'var(--accent)' : 'var(--line-strong)'}`,
+    borderRadius: 'var(--r-control)',
+    outline: 'none',
+    boxShadow: focus ? '0 0 0 3px var(--accent-soft)' : 'none',
+    transition: 'box-shadow var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease)',
+    fontFamily: 'inherit',
+});
 
 interface TextInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
     leftIcon?: React.ReactNode;
@@ -288,7 +278,7 @@ export function DSTextInput({ leftIcon, rightIcon, error, style, ...rest }: Text
     return (
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             {leftIcon && (
-                <span style={{ position: 'absolute', left: 11, color: '#94A3B8', pointerEvents: 'none', display: 'inline-flex' }}>
+                <span style={{ position: 'absolute', left: 12, color: 'var(--text-3)', pointerEvents: 'none', display: 'inline-flex' }}>
                     {leftIcon}
                 </span>
             )}
@@ -296,25 +286,16 @@ export function DSTextInput({ leftIcon, rightIcon, error, style, ...rest }: Text
                 onFocus={() => setFocus(true)}
                 onBlur={() => setFocus(false)}
                 style={{
-                    width: '100%',
+                    ...controlStyle(focus, error),
                     height: 36,
-                    padding: leftIcon ? '0 12px 0 34px' : '0 12px',
-                    paddingRight: rightIcon ? 34 : 12,
-                    fontSize: 14,
-                    color: '#0F172A',
-                    background: error ? '#FEF2F2' : '#fff',
-                    border: `1px solid ${error ? '#FCA5A5' : focus ? '#60A5FA' : '#CBD5E1'}`,
-                    borderRadius: 8,
-                    outline: 'none',
-                    boxShadow: focus ? '0 0 0 3px rgba(59,130,246,0.18)' : 'none',
-                    transition: 'box-shadow 120ms, border-color 120ms',
-                    fontFamily: 'inherit',
+                    padding: leftIcon ? '0 12px 0 36px' : '0 12px',
+                    paddingRight: rightIcon ? 36 : 12,
                     ...style,
                 }}
                 {...rest}
             />
             {rightIcon && (
-                <span style={{ position: 'absolute', right: 8, color: '#94A3B8', display: 'inline-flex' }}>
+                <span style={{ position: 'absolute', right: 8, color: 'var(--text-3)', display: 'inline-flex' }}>
                     {rightIcon}
                 </span>
             )}
@@ -329,17 +310,9 @@ export function DSTextarea({ error, style, ...rest }: React.TextareaHTMLAttribut
             onFocus={() => setFocus(true)}
             onBlur={() => setFocus(false)}
             style={{
-                width: '100%',
+                ...controlStyle(focus, error),
                 minHeight: 80,
                 padding: '8px 12px',
-                fontSize: 14,
-                fontFamily: 'inherit',
-                color: '#0F172A',
-                background: error ? '#FEF2F2' : '#fff',
-                border: `1px solid ${error ? '#FCA5A5' : focus ? '#60A5FA' : '#CBD5E1'}`,
-                borderRadius: 8,
-                outline: 'none',
-                boxShadow: focus ? '0 0 0 3px rgba(59,130,246,0.18)' : 'none',
                 resize: 'vertical',
                 ...style,
             }}
@@ -360,19 +333,11 @@ export function DSSelectInput({ options, style, ...rest }: SelectInputProps) {
                 onFocus={() => setFocus(true)}
                 onBlur={() => setFocus(false)}
                 style={{
-                    width: '100%',
+                    ...controlStyle(focus),
                     height: 36,
                     padding: '0 36px 0 12px',
-                    fontSize: 14,
-                    color: '#0F172A',
-                    background: '#fff',
-                    border: `1px solid ${focus ? '#60A5FA' : '#CBD5E1'}`,
-                    borderRadius: 8,
-                    outline: 'none',
-                    boxShadow: focus ? '0 0 0 3px rgba(59,130,246,0.18)' : 'none',
                     appearance: 'none',
                     cursor: 'pointer',
-                    fontFamily: 'inherit',
                     ...style,
                 }}
                 {...rest}
@@ -381,17 +346,16 @@ export function DSSelectInput({ options, style, ...rest }: SelectInputProps) {
                     <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
             </select>
-            {/* chevron-down */}
-            <span style={{ position: 'absolute', right: 10, color: '#94A3B8', pointerEvents: 'none' }}>
-                <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <path d="m6 9 6 6 6-6"/>
+            <span style={{ position: 'absolute', right: 12, color: 'var(--text-3)', pointerEvents: 'none', display: 'inline-flex' }}>
+                <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m6 9 6 6 6-6" />
                 </svg>
             </span>
         </div>
     );
 }
 
-// ── Stat card ────────────────────────────────────────────────────────────────
+// ── Stat card: a label, a figure, what it compares to ────────────────────────
 
 type TintKey = 'slate' | 'emerald' | 'red' | 'blue' | 'amber' | 'orange' | 'purple';
 
@@ -399,62 +363,42 @@ export function DSStatCard({
     label,
     value,
     subtitle,
-    icon,
-    tint = 'slate',
     valueColor,
 }: {
     label: string;
     value: React.ReactNode;
-    subtitle?: string;
-    icon: React.ReactNode;
+    subtitle?: React.ReactNode;
+    /** Kept for older call sites; stat cards show numbers only. */
+    icon?: React.ReactNode;
     tint?: TintKey;
     valueColor?: string;
 }) {
-    const tints: Record<TintKey, { bg: string; fg: string }> = {
-        slate:   { bg: '#F1F5F9', fg: '#475569' },
-        emerald: { bg: '#D1FAE5', fg: '#059669' },
-        red:     { bg: '#FEE2E2', fg: '#DC2626' },
-        blue:    { bg: '#DBEAFE', fg: '#2563EB' },
-        amber:   { bg: '#FEF3C7', fg: '#D97706' },
-        orange:  { bg: '#FFEDD5', fg: '#EA580C' },
-        purple:  { bg: '#EDE9FE', fg: '#7C3AED' },
-    };
-    const t = tints[tint];
     return (
         <DSCard padding={20}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
-                <div style={{
-                    width: 36, height: 36, borderRadius: 8,
-                    background: t.bg, color: t.fg,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                }}>{icon}</div>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: 0.6 }}>{label}</div>
-                    <div style={{ fontSize: 28, fontWeight: 700, color: valueColor ?? '#0F172A', lineHeight: 1.1, marginTop: 4 }}>{value}</div>
-                    {subtitle && <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 4 }}>{subtitle}</div>}
-                </div>
-            </div>
+            <div style={{ fontSize: 13, color: 'var(--text-2)' }}>{label}</div>
+            <div className="num" style={{ fontSize: 30, lineHeight: '36px', fontWeight: 500, color: valueColor ?? 'var(--text)', marginTop: 8 }}>{value}</div>
+            {subtitle && <div style={{ fontSize: 13, color: 'var(--text-3)', marginTop: 4 }}>{subtitle}</div>}
         </DSCard>
     );
 }
 
 // ── Mono chip ─────────────────────────────────────────────────────────────────
 
-export function MonoChip({ children, size = 13 }: { children: React.ReactNode; size?: number }) {
+export function MonoChip({ children, size = 12 }: { children: React.ReactNode; size?: number }) {
     return (
         <code className="mono" style={{
             display: 'inline-block',
             padding: '2px 6px',
             borderRadius: 4,
-            background: '#F1F5F9',
-            color: '#475569',
-            fontSize: size,
-            fontWeight: 500,
+            background: 'var(--raised)',
+            color: 'var(--text-2)',
+            fontSize: Math.min(size, 13),
+            fontWeight: 400,
         }}>{children}</code>
     );
 }
 
-// ── Tabs ─────────────────────────────────────────────────────────────────────
+// ── Tabs: an underlined row, scrolls on narrow screens ───────────────────────
 
 export function DSTabs({
     value,
@@ -466,26 +410,29 @@ export function DSTabs({
     items: { value: string; label: string; icon?: React.ReactNode }[];
 }) {
     return (
-        <div style={{ display: 'inline-flex', background: '#F1F5F9', borderRadius: 8, padding: 4, gap: 2 }}>
+        <div role="tablist" style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--line)', overflowX: 'auto' }}>
             {items.map((it) => {
                 const active = it.value === value;
                 return (
                     <button
                         key={it.value}
+                        role="tab"
+                        aria-selected={active}
                         onClick={() => onChange(it.value)}
                         style={{
-                            display: 'inline-flex', alignItems: 'center', gap: 6,
-                            padding: '6px 12px', borderRadius: 6,
-                            fontSize: 13, fontWeight: 500,
-                            border: 'none', cursor: 'pointer',
-                            background: active ? '#fff' : 'transparent',
-                            color: active ? '#0F172A' : '#64748B',
-                            boxShadow: active ? '0 1px 2px rgba(15,23,42,0.06)' : 'none',
-                            transition: 'background 120ms ease, color 120ms ease',
+                            display: 'inline-flex', alignItems: 'center', gap: 8,
+                            height: 40, padding: '0 12px', marginBottom: -1,
+                            fontSize: 14, fontWeight: 500,
+                            border: 'none', borderBottom: `2px solid ${active ? 'var(--accent)' : 'transparent'}`,
+                            cursor: 'pointer', whiteSpace: 'nowrap',
+                            background: 'transparent',
+                            color: active ? 'var(--text)' : 'var(--text-3)',
+                            transition: 'color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease)',
                             fontFamily: 'inherit',
                         }}
                     >
-                        {it.icon}{it.label}
+                        {it.icon && <span style={{ display: 'inline-flex', color: active ? 'var(--text-2)' : 'var(--text-3)' }}>{it.icon}</span>}
+                        {it.label}
                     </button>
                 );
             })}
@@ -526,32 +473,26 @@ export function DSDialog({
                 onClick={onClose}
                 style={{
                     position: 'absolute', inset: 0,
-                    background: 'rgba(15,23,42,0.32)',
-                    backdropFilter: 'blur(4px)',
-                    animation: 'overlayIn 140ms ease-out',
+                    background: 'rgba(11, 13, 23, 0.40)',
+                    animation: 'overlayIn var(--t-menu) var(--ease)',
                 }}
             />
-            <div style={{
+            <div role="dialog" aria-modal="true" aria-label={title} style={{
                 position: 'absolute', top: '50%', left: '50%',
                 transform: 'translate(-50%, -50%)',
-                background: '#fff', borderRadius: 12,
-                width: 'min(440px, calc(100vw - 32px))',
+                background: 'var(--surface)', borderRadius: 'var(--r-panel)',
+                width: 'min(460px, calc(100vw - 32px))',
                 padding: 24,
-                boxShadow: '0 20px 50px rgba(15,23,42,0.18)',
-                animation: 'dialogIn 160ms ease-out',
+                boxShadow: 'var(--shadow-float)',
+                animation: 'dialogIn var(--t-menu) var(--ease)',
             }}>
+                <div style={{ fontSize: 17, fontWeight: 500, color: 'var(--text)' }}>{title}</div>
+                {description && <div style={{ fontSize: 14, color: 'var(--text-2)', marginTop: 8 }}>{description}</div>}
                 {danger && (
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: 12, marginBottom: 14, background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8 }}>
-                        <span style={{ color: '#DC2626', flexShrink: 0 }}>
-                            <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                                <circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>
-                            </svg>
-                        </span>
-                        <div style={{ fontSize: 13, color: '#991B1B' }}>{danger}</div>
+                    <div style={{ marginTop: 16, padding: 12, background: 'var(--neg-soft)', border: '1px solid var(--neg-line)', borderRadius: 'var(--r-control)', fontSize: 13, color: 'var(--neg)' }}>
+                        {danger}
                     </div>
                 )}
-                <div style={{ fontSize: 16, fontWeight: 600, color: '#0F172A' }}>{title}</div>
-                {description && <div style={{ fontSize: 14, color: '#64748B', marginTop: 4 }}>{description}</div>}
                 {children && <div style={{ marginTop: 16 }}>{children}</div>}
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 24 }}>
                     {footer}
@@ -572,21 +513,17 @@ export function DSToast({ message, onDismiss }: { message: string; onDismiss?: (
 
     if (!message) return null;
     return (
-        <div style={{
+        <div role="status" style={{
             position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)',
-            background: '#0F172A', color: '#fff',
-            padding: '10px 16px', borderRadius: 10,
-            boxShadow: '0 10px 30px rgba(15,23,42,0.18)',
+            background: 'var(--side-bg)', color: 'var(--side-text-1)',
+            padding: '12px 16px', borderRadius: 'var(--r-control)',
+            boxShadow: 'var(--shadow-float)',
             fontSize: 13, fontWeight: 500,
             display: 'flex', alignItems: 'center', gap: 8,
             zIndex: 200,
-            animation: 'fadeIn 160ms ease-out',
+            animation: 'fadeIn var(--t-menu) var(--ease)',
         }}>
-            <span style={{ color: '#34D399' }}>
-                <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 6 9 17l-5-5"/>
-                </svg>
-            </span>
+            <span className="oct" style={{ color: '#4CC38A' }} />
             {message}
         </div>
     );
@@ -600,14 +537,14 @@ export function DSPageHeader({
     action,
 }: {
     title: string;
-    subtitle?: string;
+    subtitle?: React.ReactNode;
     action?: React.ReactNode;
 }) {
     return (
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, marginBottom: 24 }}>
+        <div className="page-head">
             <div>
-                <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, color: '#0F172A', letterSpacing: -0.4 }}>{title}</h1>
-                {subtitle && <div style={{ marginTop: 4, fontSize: 14, color: '#64748B' }}>{subtitle}</div>}
+                <h1 className="page-title">{title}</h1>
+                {subtitle && <div className="page-sub">{subtitle}</div>}
             </div>
             {action}
         </div>
@@ -629,60 +566,45 @@ export function Th({
     onClick?: () => void;
     align?: 'left' | 'right' | 'center';
 }) {
+    const arrow = active ? (dir === 'asc' ? '↑' : '↓') : '';
     return (
         <th
             onClick={onClick}
+            aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
             style={{
-                padding: '10px 16px',
+                height: 40,
+                padding: '0 16px',
                 textAlign: align,
-                fontSize: 11, fontWeight: 600, color: '#64748B',
-                textTransform: 'uppercase', letterSpacing: 0.6,
+                fontSize: 12, fontWeight: 500,
+                color: active ? 'var(--text)' : 'var(--text-3)',
                 cursor: onClick ? 'pointer' : 'default',
                 userSelect: 'none',
                 whiteSpace: 'nowrap',
             }}
         >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                {label}
-                {onClick && (
-                    <span style={{ color: active ? '#0F172A' : '#CBD5E1', display: 'inline-flex' }}>
-                        {active ? (
-                            dir === 'asc' ? (
-                                <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
-                            ) : (
-                                <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
-                            )
-                        ) : (
-                            <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></svg>
-                        )}
-                    </span>
-                )}
-            </span>
+            {label}{arrow && <span className="mono" style={{ marginLeft: 4 }}>{arrow}</span>}
         </th>
     );
 }
 
-// ── MiniStat (used on detail page) ────────────────────────────────────────────
+// ── MiniStat (detail page) ───────────────────────────────────────────────────
 
 export function MiniStat({
     label,
     value,
     subtitle,
-    icon,
 }: {
     label: string;
     value: React.ReactNode;
     subtitle?: string;
-    icon: React.ReactNode;
+    /** Kept for older call sites; stats show numbers only. */
+    icon?: React.ReactNode;
 }) {
     return (
         <DSCard padding={16}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                <span style={{ fontSize: 11, fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: 0.6 }}>{label}</span>
-                <span style={{ color: '#94A3B8' }}>{icon}</span>
-            </div>
-            <div style={{ fontSize: 22, fontWeight: 700, color: '#0F172A', lineHeight: 1.1 }}>{value}</div>
-            {subtitle && <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 4 }}>{subtitle}</div>}
+            <div style={{ fontSize: 13, color: 'var(--text-2)' }}>{label}</div>
+            <div className="num" style={{ fontSize: 22, lineHeight: '28px', fontWeight: 500, color: 'var(--text)', marginTop: 4 }}>{value}</div>
+            {subtitle && <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{subtitle}</div>}
         </DSCard>
     );
 }
@@ -692,12 +614,12 @@ export function MiniStat({
 export function DetailRow({ label, value, last }: { label: string; value: React.ReactNode; last?: boolean }) {
     return (
         <div style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            padding: '10px 0',
-            borderBottom: last ? 'none' : '1px solid #F1F5F9',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16,
+            minHeight: 40, padding: '8px 0',
+            borderBottom: last ? 'none' : '1px solid var(--line-soft)',
         }}>
-            <span style={{ fontSize: 12, fontWeight: 500, color: '#94A3B8' }}>{label}</span>
-            <span style={{ textAlign: 'right' }}>{value}</span>
+            <span style={{ fontSize: 13, color: 'var(--text-3)' }}>{label}</span>
+            <span style={{ textAlign: 'right', minWidth: 0 }}>{value}</span>
         </div>
     );
 }

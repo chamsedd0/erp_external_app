@@ -218,6 +218,52 @@
     "viewAll": "View All",
     "noActivities": "No recent activities"
   },
+  "attendance": {
+    "title": "Attendance",
+    "statusIn": "Checked in",
+    "statusOut": "Checked out",
+    "notCheckedIn": "Not checked in",
+    "since": "In since {{time}}",
+    "worked": "{{duration}} so far",
+    "checkIn": "Check in",
+    "checkOut": "Check out",
+    "siteRadius": "{{site}} · {{radius}} m",
+    "hintFace": "You'll confirm with Face ID at your workplace",
+    "hintFingerprint": "You'll confirm with your fingerprint at your workplace",
+    "promptIn": "Confirm it's you to check in",
+    "promptOut": "Confirm it's you to check out",
+    "checkedInAt": "Checked in at {{time}}",
+    "checkedOutAt": "Checked out at {{time}}",
+    "phase": {
+      "idle": "",
+      "locating": "Finding your location…",
+      "verifying": "Confirm it's you…",
+      "saving": "Saving…"
+    },
+    "errors": {
+      "outside": "You are {{distance}} m from {{site}}. You must be within {{radius}} m to check in or out.",
+      "NO_WORK_LOCATION": "Your work location has no GPS coordinates yet. Ask HR to set them in Odoo.",
+      "GEOFENCE_NOT_CONFIGURED": "Location check-in is not set up for your company yet. Contact HR.",
+      "LOCATION_MOCKED": "A fake GPS / mock location app is active. Turn it off and try again.",
+      "LOW_ACCURACY": "Your GPS signal is too weak. Move near a window or outside and try again.",
+      "DEVICE_MISMATCH": "Your account is linked to another phone. Ask your administrator to reset it.",
+      "DEVICE_NOT_ENROLLED": "This phone is not linked yet. Tap the button again to link it.",
+      "BIOMETRIC_REQUIRED": "Confirm with Face ID or fingerprint to continue.",
+      "ATTENDANCE_UNAVAILABLE": "Check-in is not available for your company.",
+      "LOCATION_DENIED": "Allow location access for Shadow in your phone settings to check in or out.",
+      "LOCATION_OFF": "Turn on location services and try again.",
+      "LOCATION_TIMEOUT": "Couldn't get your location. Move to an open area and try again.",
+      "BIOMETRIC_UNAVAILABLE": "This phone has no Face ID or fingerprint sensor that Shadow can use.",
+      "BIOMETRIC_NOT_ENROLLED": "Set up Face ID or a fingerprint in your phone settings first.",
+      "BIOMETRIC_CANCELLED": "Verification was cancelled.",
+      "BIOMETRIC_FAILED": "We couldn't verify it's you. Please try again.",
+      "PHONE_RELINK_NEEDED": "Your Face ID or fingerprints changed, so this phone must be linked again. Ask your administrator to reset it.",
+      "ALREADY_CHECKED_IN": "You are already checked in.",
+      "NOT_CHECKED_IN": "You are not checked in.",
+      "generic": "Something went wrong. Please try again."
+    },
+    "correctionSentToHr": "Sent to HR for approval. It will appear in your attendance once HR applies it."
+  },
   "notificationsScreen": {
     "inbox": "Inbox",
     "unread": {

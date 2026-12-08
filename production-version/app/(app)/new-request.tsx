@@ -397,15 +397,19 @@ export default function NewRequest() {
         if (!attCheckIn) { toast.warning('Please select a check-in date and time.'); return; }
         setLoading(true);
         try {
-            await apiClient.createAttendanceCorrection({
+            const result = await apiClient.createAttendanceCorrection({
                 employee_id: user.id,
                 check_in: attCheckIn.toISOString(),
                 check_out: attCheckOut ? attCheckOut.toISOString() : undefined,
                 reason: attReason.trim() || undefined,
+                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                 custom_values: Object.keys(attCustomValues).length > 0 ? attCustomValues : undefined,
                 attachments: attAttachments.length > 0 ? attAttachments : undefined,
             });
-            toast.success('Attendance correction submitted!');
+            // With location / Face ID check-in on, corrections go to HR for approval instead of being applied.
+            toast.success(result?.status === 'submitted_for_review'
+                ? t('attendance.correctionSentToHr')
+                : 'Attendance correction submitted!');
             setCurrentView('hub');
             setAttCheckIn(null); setAttCheckOut(null); setAttReason('');
             setAttAttachments([]);

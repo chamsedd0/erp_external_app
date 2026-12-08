@@ -27,9 +27,20 @@ export interface Tenant {
     billing_source?: 'fixed' | 'manual_override' | 'registered_app_users';
     price_per_employee?: number;
 
+    // Mobile check-in / check-out
+    attendance_geofence_enabled?: boolean;   // only inside the employee's work-address radius
+    attendance_default_radius_m?: number;    // when the Odoo contact has no radius of its own
+    attendance_require_biometric?: boolean;  // Face ID / fingerprint on one linked phone
+
     enabled: boolean;
     created_at: string;
     notes?: string;
+}
+
+export interface AttendanceOverview {
+    settings: { geofence_enabled: boolean; default_radius_m: number; require_biometric: boolean };
+    odoo: { ok: boolean; geo_supported?: boolean; radius_field?: string | null; error?: string };
+    devices: { employee_id: number; device_name?: string; platform?: string; enrolled_at: string }[];
 }
 
 // ── Subscription Plan ─────────────────────────────────────────────────────────
@@ -219,4 +230,40 @@ export interface NotificationEntry {
 export interface NotificationPage {
     total: number;
     items: NotificationEntry[];
+}
+
+// ── Company console ───────────────────────────────────────────────────────────
+
+export interface CompanyAdmin {
+    id: string;
+    email: string;
+    name: string;
+    role: 'owner' | 'hr_admin' | 'viewer';
+    createdAt: string;
+    createdBy: string;
+    lastSignInAt?: string;
+}
+
+export type ChangeRequestStatus = 'submitted' | 'estimated' | 'approved' | 'declined' | 'in_progress' | 'done';
+
+export interface ChangeRequest {
+    id: string;
+    tenantId: string;
+    company_name?: string;
+    kind: 'change' | 'problem' | 'seats' | 'plan';
+    title: string;
+    details: string;
+    status: ChangeRequestStatus;
+    estimate?: { hours?: number; amount: number; note?: string };
+    createdAt: string;
+    createdBy: { id: string; name: string };
+    updatedAt: string;
+    history: Array<{ at: string; by: string; action: string; note?: string }>;
+}
+
+export interface ChangeRequestUpdate {
+    status: 'estimated' | 'declined' | 'in_progress' | 'done';
+    amount?: number;
+    hours?: number;
+    note?: string;
 }

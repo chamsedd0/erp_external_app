@@ -217,8 +217,8 @@ export function DraftClientForm({ plans }: Props) {
                     </div>
                     <div style={{
                         marginTop: 14, padding: '10px 12px',
-                        background: '#FFFBEB', border: '1px solid #FDE68A',
-                        borderRadius: 8, fontSize: 12, color: '#78350F',
+                        background: 'var(--warn-soft)', border: '1px solid var(--warn-line)',
+                        borderRadius: 8, fontSize: 12, color: 'var(--warn)',
                     }}>
                         Status will be set to <strong>Draft</strong> — a quotation can be sent immediately.
                         Activate the client after they approve to generate their SP number and begin the subscription.
@@ -242,8 +242,8 @@ export function DraftClientForm({ plans }: Props) {
             {/* Error */}
             {error && (
                 <div style={{
-                    background: '#FEF2F2', border: '1px solid #FECACA',
-                    color: '#B91C1C', padding: '10px 14px',
+                    background: 'var(--neg-soft)', border: '1px solid var(--neg-line)',
+                    color: 'var(--neg)', padding: '10px 14px',
                     borderRadius: 8, fontSize: 13,
                     display: 'flex', alignItems: 'center', gap: 8,
                 }}>

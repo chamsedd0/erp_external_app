@@ -49,6 +49,9 @@ const EMPTY: TenantFormData = {
     subscription_renewal: '',
     monthly_amount: 199,
     billing_frequency: 'monthly',
+    attendance_geofence_enabled: true,
+    attendance_default_radius_m: 100,
+    attendance_require_biometric: true,
     enabled: true,
     notes: '',
 };
@@ -75,6 +78,9 @@ export function TenantForm({ tenant, isNew = false, plans = [] }: Props) {
             subscription_renewal: tenant.subscription_renewal,
             monthly_amount: tenant.monthly_amount,
             billing_frequency: tenant.billing_frequency ?? 'monthly',
+            attendance_geofence_enabled: tenant.attendance_geofence_enabled ?? true,
+            attendance_default_radius_m: tenant.attendance_default_radius_m ?? 100,
+            attendance_require_biometric: tenant.attendance_require_biometric ?? true,
             enabled: tenant.enabled,
             notes: tenant.notes ?? '',
         } : {}),
@@ -177,13 +183,13 @@ export function TenantForm({ tenant, isNew = false, plans = [] }: Props) {
                 <div style={{
                     display: 'flex', alignItems: 'center', gap: 12,
                     padding: '14px 16px', borderRadius: 12,
-                    border: '1px solid #E2E8F0', background: '#F8FAFC',
+                    border: '1px solid var(--line)', background: 'var(--bg-subtle)',
                 }}>
                     <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: 14, fontWeight: 500, color: '#0F172A' }}>{tenant.name}</div>
-                        <div style={{ fontSize: 12, fontFamily: 'monospace', color: '#94A3B8', marginTop: 2 }}>{tenant.slug}</div>
+                        <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)' }}>{tenant.name}</div>
+                        <div style={{ fontSize: 12, fontFamily: 'monospace', color: 'var(--text-3)', marginTop: 2 }}>{tenant.slug}</div>
                     </div>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#475569', cursor: 'pointer' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-2)', cursor: 'pointer' }}>
                         <input
                             type="checkbox"
                             checked={form.enabled}
@@ -264,9 +270,9 @@ export function TenantForm({ tenant, isNew = false, plans = [] }: Props) {
                     {testResult && (
                         <div style={{
                             marginTop: 14, padding: '10px 12px',
-                            background: testResult.ok ? '#ECFDF5' : '#FEF2F2',
-                            border: `1px solid ${testResult.ok ? '#A7F3D0' : '#FECACA'}`,
-                            color: testResult.ok ? '#065F46' : '#991B1B',
+                            background: testResult.ok ? 'var(--pos-soft)' : 'var(--neg-soft)',
+                            border: `1px solid ${testResult.ok ? 'var(--pos-line)' : 'var(--neg-line)'}`,
+                            color: testResult.ok ? 'var(--pos)' : 'var(--neg)',
                             borderRadius: 8, fontSize: 13,
                             display: 'flex', alignItems: 'center', gap: 8,
                         }}>
@@ -319,26 +325,26 @@ export function TenantForm({ tenant, isNew = false, plans = [] }: Props) {
                     {!isNew && tenant?.subscription_number && (
                         <div style={{
                             display: 'flex', alignItems: 'center', gap: 8,
-                            padding: '10px 12px', background: '#F8FAFC',
-                            border: '1px solid #E2E8F0', borderRadius: 8, marginBottom: 14,
+                            padding: '10px 12px', background: 'var(--bg-subtle)',
+                            border: '1px solid var(--line)', borderRadius: 8, marginBottom: 14,
                         }}>
-                            <Hash size={13} color="#94A3B8" />
-                            <span style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>Subscription Number</span>
-                            <span style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', fontFamily: 'monospace', marginLeft: 4 }}>
+                            <Hash size={13} color="#6B7487" />
+                            <span style={{ fontSize: 12, color: 'var(--text-2)', fontWeight: 500 }}>Subscription Number</span>
+                            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', fontFamily: 'monospace', marginLeft: 4 }}>
                                 {tenant.subscription_number}
                             </span>
-                            <span style={{ fontSize: 11, color: '#94A3B8', marginLeft: 'auto' }}>employee login code</span>
+                            <span style={{ fontSize: 12, color: 'var(--text-3)', marginLeft: 'auto' }}>employee login code</span>
                         </div>
                     )}
                     {!isNew && !tenant?.subscription_number && (
-                        <div style={{ fontSize: 12, color: '#94A3B8', marginBottom: 14 }}>
+                        <div style={{ fontSize: 12, color: 'var(--text-3)', marginBottom: 14 }}>
                             No subscription number assigned. It will be generated when this client is activated.
                         </div>
                     )}
                     {isNew && (
                         <div style={{
-                            fontSize: 12, color: '#64748B', padding: '8px 12px',
-                            background: '#EFF6FF', border: '1px solid #BFDBFE',
+                            fontSize: 12, color: 'var(--text-2)', padding: '8px 12px',
+                            background: 'var(--accent-soft)', border: '1px solid var(--accent-line)',
                             borderRadius: 8, marginBottom: 14,
                         }}>
                             A unique subscription number (e.g. <strong>SP-00006</strong>) will be generated when you activate this client.
@@ -378,7 +384,7 @@ export function TenantForm({ tenant, isNew = false, plans = [] }: Props) {
                                 value={form.subscription_status}
                                 onChange={(e) => set('subscription_status', e.target.value as TenantFormData['subscription_status'])}
                                 options={[
-                                    { value: 'draft', label: 'Draft' },
+                                    { value: 'draft', label: 'Setup pending' },
                                     { value: 'trial', label: 'Trial' },
                                     { value: 'active', label: 'Active' },
                                     { value: 'overdue', label: 'Overdue' },
@@ -411,9 +417,9 @@ export function TenantForm({ tenant, isNew = false, plans = [] }: Props) {
                                 <div style={{ gridColumn: 'span 3' }}>
                                     <div style={{
                                         display: 'flex', alignItems: 'center', gap: 8,
-                                        padding: '10px 12px', background: '#EFF6FF',
-                                        border: '1px solid #BFDBFE', borderRadius: 8, fontSize: 13,
-                                        color: '#1E40AF',
+                                        padding: '10px 12px', background: 'var(--accent-soft)',
+                                        border: '1px solid var(--accent-line)', borderRadius: 8, fontSize: 13,
+                                        color: 'var(--accent-ink)',
                                     }}>
                                         <Zap size={13} />
                                         <span>
@@ -477,6 +483,58 @@ export function TenantForm({ tenant, isNew = false, plans = [] }: Props) {
                 </DSCardContent>
             </DSCard>
 
+            {/* Mobile check-in */}
+            <DSCard>
+                <DSCardHeader
+                    title="Mobile Check-in"
+                    subtitle="Rules for checking in / out from the app. Office location and per-office radius are set on the employee's Work Address contact in Odoo."
+                />
+                <DSCardContent>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 13, color: 'var(--text)', cursor: 'pointer' }}>
+                            <input
+                                type="checkbox"
+                                checked={form.attendance_geofence_enabled ?? true}
+                                onChange={(e) => set('attendance_geofence_enabled', e.target.checked)}
+                                style={{ marginTop: 2 }}
+                            />
+                            <span>
+                                <strong>Only at the workplace</strong>
+                                <span style={{ display: 'block', color: 'var(--text-2)', marginTop: 2 }}>
+                                    Employees can check in / out only within the radius of their work address. Fake GPS is refused.
+                                </span>
+                            </span>
+                        </label>
+                        <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 13, color: 'var(--text)', cursor: 'pointer' }}>
+                            <input
+                                type="checkbox"
+                                checked={form.attendance_require_biometric ?? true}
+                                onChange={(e) => set('attendance_require_biometric', e.target.checked)}
+                                style={{ marginTop: 2 }}
+                            />
+                            <span>
+                                <strong>Face ID / fingerprint, one phone per employee</strong>
+                                <span style={{ display: 'block', color: 'var(--text-2)', marginTop: 2 }}>
+                                    The first check-in links the employee&apos;s phone. Check-ins from any other phone are refused until you reset it (Attendance tab).
+                                </span>
+                            </span>
+                        </label>
+                        <div style={{ maxWidth: 240 }}>
+                            <DSField label="Default radius (m)" hint="Used when the Odoo contact has no radius">
+                                <DSTextInput
+                                    type="number"
+                                    min={10}
+                                    max={5000}
+                                    value={form.attendance_default_radius_m ?? 100}
+                                    onChange={(e) => set('attendance_default_radius_m', Number(e.target.value))}
+                                    onBlur={(e) => set('attendance_default_radius_m', Math.min(5000, Math.max(10, Math.round(Number(e.target.value)) || 100)))}
+                                />
+                            </DSField>
+                        </div>
+                    </div>
+                </DSCardContent>
+            </DSCard>
+
             {/* Notes */}
             <DSCard>
                 <DSCardHeader title="Internal Notes" subtitle="Visible only to platform admins" />
@@ -493,8 +551,8 @@ export function TenantForm({ tenant, isNew = false, plans = [] }: Props) {
             {/* Error */}
             {error && (
                 <div style={{
-                    background: '#FEF2F2', border: '1px solid #FECACA',
-                    color: '#B91C1C', padding: '10px 14px',
+                    background: 'var(--neg-soft)', border: '1px solid var(--neg-line)',
+                    color: 'var(--neg)', padding: '10px 14px',
                     borderRadius: 8, fontSize: 13,
                     display: 'flex', alignItems: 'center', gap: 8,
                 }}>
@@ -513,7 +571,7 @@ export function TenantForm({ tenant, isNew = false, plans = [] }: Props) {
                     Cancel
                 </Btn>
                 <Btn type="submit" disabled={isPending}>
-                    {isPending ? 'Creating draft…' : isNew ? 'Create Draft' : 'Save changes'}
+                    {isPending ? 'Saving' : isNew ? 'Save client' : 'Save changes'}
                 </Btn>
             </div>
         </form>

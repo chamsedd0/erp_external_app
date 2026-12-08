@@ -10,10 +10,13 @@ import { timesheetRouter } from './routes/timesheet';
 import { helpdeskRouter } from './routes/helpdesk';
 import { maintenanceRouter } from './routes/maintenance';
 import { attendanceRouter } from './routes/attendance';
+import { adminAttendanceRouter } from './routes/adminAttendance';
 import { companiesRouter } from './routes/companies';
 import { optionsRouter } from './routes/options';
 import { cronRouter } from './routes/cron';
 import { legalRouter } from './routes/legal';
+import { companyRouter } from './routes/company';
+import { adminCompanyRouter } from './routes/adminCompany';
 import { pushError } from './lib/errorLog';
 import rateLimit from 'express-rate-limit';
 
@@ -86,7 +89,8 @@ app.use((req: express.Request, res: express.Response, next: express.NextFunction
         /^\/auth\/tenant\/[^/]+$/,
         /^\/auth\/activation\//,
     ];
-    if (req.path.startsWith('/admin/') || req.path.startsWith('/cron/') || req.path.startsWith('/legal/') || publicAuthPaths.some(re => re.test(req.path))) {
+    // /company/* has its own token type and guard (routes/company.ts).
+    if (req.path.startsWith('/admin/') || req.path.startsWith('/company/') || req.path.startsWith('/cron/') || req.path.startsWith('/legal/') || publicAuthPaths.some(re => re.test(req.path))) {
         return next();
     }
     const token = (req.headers.authorization ?? '').split(' ')[1];
@@ -104,6 +108,9 @@ app.use((req: express.Request, res: express.Response, next: express.NextFunction
 // ── Routes ────────────────────────────────────────────────────────────────────
 app.use('/auth', authRouter);
 app.use('/admin', adminRouter);
+app.use('/admin', adminAttendanceRouter);
+app.use('/admin', adminCompanyRouter);
+app.use('/company', companyRouter);
 app.use('/cron', cronRouter);
 app.use('/legal', legalRouter);
 app.use('/time-off', timeOffRouter);

@@ -1,20 +1,42 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { ChevronLeft, Pencil } from 'lucide-react';
 import { api } from '@/lib/api';
-import { DSStatusBadge, DSPlanBadge, MonoChip, MiniStat, DSRenewalBadge } from '@/components/ui/primitives';
+import type { Tenant } from '@/lib/types';
+import { DSStatusBadge, DSPlanBadge, MiniStat } from '@/components/ui/primitives';
+import { statusMeta } from '@/lib/status';
 import { ClientDetailTabs } from './client-detail-tabs';
-import { ChevronLeft, Pencil, Smartphone, Users, Bell, CalendarDays } from 'lucide-react';
+
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
     const { slug } = await params;
-    return { title: `${slug} — Shadow Portal Admin` };
+    return { title: slug };
 }
 
-export default async function ClientDetailPage({
-    params,
-}: {
-    params: Promise<{ slug: string }>;
-}) {
+const fmtDate = (d: string) =>
+    new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+/** One sentence telling the operator what this client needs next, or null. */
+function nextStep(t: Tenant): { text: string; tone: 'neg' | 'warn' | 'accent' } | null {
+    switch (t.subscription_status) {
+        case 'draft':
+            return { text: 'Add the Odoo address, database and API user in Edit, then activate the client from Billing.', tone: 'accent' };
+        case 'trial':
+            if (t.subscription_renewal && new Date(t.subscription_renewal).getTime() < Date.now()) {
+                return { text: `The trial ended on ${fmtDate(t.subscription_renewal)} and nothing changes on its own. Set it to Active once paid, or extend the date in Edit details.`, tone: 'warn' };
+            }
+            return { text: 'On trial. Send a quotation from Billing before the trial ends to convert it.', tone: 'accent' };
+        case 'overdue':
+            return { text: 'The renewal is unpaid. Send the invoice again from Billing, or suspend access from Danger zone.', tone: 'neg' };
+        case 'suspended':
+            return { text: 'Employees cannot use the app. Set the status back to Active from Billing once paid.', tone: 'warn' };
+        default:
+            return t.enabled ? null : { text: 'App access is switched off. Turn it back on from Danger zone.', tone: 'warn' };
+    }
+}
+
+export default async function ClientDetailPage({ params }: { params: Promise<{ slug: string }> }) {
     const { slug } = await params;
 
     const [tenant, stats] = await Promise.all([
@@ -24,88 +46,62 @@ export default async function ClientDetailPage({
 
     if (!tenant) notFound();
 
-    const fmtDate = (d: string) =>
-        new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const step = nextStep(tenant);
+    const amount = stats?.billing_monthly_amount ?? tenant.billing_monthly_amount ?? tenant.monthly_amount;
 
     return (
-        <div className="page-fade" style={{ padding: 32, maxWidth: 1280, margin: '0 auto' }}>
-            {/* Back link */}
-            <Link href="/clients" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, color: '#64748B', textDecoration: 'none', marginBottom: 16 }}>
-                <ChevronLeft size={14} />
+        <div className="page page-fade">
+            <Link href="/clients" className="back-link">
+                <ChevronLeft size={16} strokeWidth={1.5} />
                 Clients
             </Link>
 
-            {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, marginBottom: 8 }}>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, color: '#0F172A', letterSpacing: -0.4 }}>
-                            {tenant.name}
-                        </h1>
-                        {!tenant.enabled && (
-                            <span style={{
-                                fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5,
-                                padding: '3px 8px', borderRadius: 999,
-                                background: '#F1F5F9', color: '#475569', border: '1px solid #CBD5E1',
-                            }}>
-                                Disabled
-                            </span>
-                        )}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
-                        <MonoChip>{tenant.slug}</MonoChip>
+            <div className="page-head" style={{ marginBottom: 16 }}>
+                <div style={{ minWidth: 0 }}>
+                    <h1 className="page-title">{tenant.name.trim()}</h1>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginTop: 8, flexWrap: 'wrap' }}>
                         <DSStatusBadge status={tenant.subscription_status} />
                         <DSPlanBadge plan={tenant.subscription_plan} />
-                        <span style={{ fontSize: 13, color: '#94A3B8' }}>· created {fmtDate(tenant.created_at)}</span>
+                        <span className="meta mono">{tenant.subscription_number ?? tenant.slug}</span>
+                        <span className="meta">Client since {fmtDate(tenant.created_at)}</span>
                     </div>
                 </div>
-                <Link
-                    href={`/clients/${slug}/edit`}
-                    style={{
-                        display: 'inline-flex', alignItems: 'center', gap: 6,
-                        height: 36, padding: '0 16px',
-                        background: '#0F172A', color: '#fff',
-                        fontSize: 14, fontWeight: 500,
-                        borderRadius: 8, textDecoration: 'none',
-                    }}
-                >
-                    <Pencil size={14} />
-                    Edit
+                <Link href={`/clients/${slug}/edit`} className="btn btn-secondary">
+                    <Pencil size={16} strokeWidth={1.5} />
+                    Edit details
                 </Link>
             </div>
 
-            {/* Mini stats */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, margin: '20px 0 24px' }}>
+            {step && (
+                <div className={`next-step next-step-${step.tone}`}>
+                    <span className="oct" />
+                    <span><b style={{ fontWeight: 500 }}>Next step.</b> {step.text}</span>
+                </div>
+            )}
+
+            <div className="grid-stats" style={{ margin: '16px 0 24px' }}>
                 <MiniStat
-                    label="Registered Users"
+                    label="Employees on the app"
                     value={stats?.registered_app_users ?? '—'}
-                    subtitle={stats ? `${stats.active_devices} active device${stats.active_devices === 1 ? '' : 's'}` : undefined}
-                    icon={<Users size={16} color="#94A3B8" />}
+                    subtitle={tenant.max_employees ? `of ${tenant.max_employees} seats in the plan` : undefined}
                 />
                 <MiniStat
-                    label="Active Devices"
+                    label="Phones connected"
                     value={stats?.active_devices ?? '—'}
-                    icon={<Smartphone size={16} color="#94A3B8" />}
+                    subtitle={stats?.unassigned_devices ? `${stats.unassigned_devices} not linked to an employee` : 'for push notifications'}
                 />
                 <MiniStat
-                    label="Total Notifications"
-                    value={(stats?.notifications_total ?? 0).toLocaleString()}
-                    subtitle={stats ? `${stats.notifications_unread} unread` : undefined}
-                    icon={<Bell size={16} color="#94A3B8" />}
+                    label="Notifications sent"
+                    value={(stats?.notifications_total ?? 0).toLocaleString('en-US')}
+                    subtitle={stats ? `${stats.notifications_unread} not opened yet` : undefined}
                 />
                 {tenant.subscription_status === 'draft' ? (
-                    <MiniStat
-                        label="Activation"
-                        value="Pending"
-                        subtitle="Add Odoo credentials to activate"
-                        icon={<CalendarDays size={16} color="#94A3B8" />}
-                    />
+                    <MiniStat label="Billing" value="Not started" subtitle={statusMeta('draft').meaning} />
                 ) : (
                     <MiniStat
-                        label="Next Renewal"
-                        value={fmtDate(tenant.subscription_renewal)}
-                        subtitle={`$${(stats?.billing_monthly_amount ?? tenant.billing_monthly_amount ?? tenant.monthly_amount).toLocaleString()}/mo`}
-                        icon={<CalendarDays size={16} color="#94A3B8" />}
+                        label="Next renewal"
+                        value={tenant.subscription_renewal ? fmtDate(tenant.subscription_renewal) : '—'}
+                        subtitle={`$${amount.toLocaleString('en-US')} a month`}
                     />
                 )}
             </div>

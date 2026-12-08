@@ -9,6 +9,27 @@ export interface Attachment {
     mimetype: string; // e.g. 'image/jpeg', 'application/pdf'
 }
 
+export interface AttendanceStatus {
+    available: boolean;
+    checked_in?: boolean;
+    open_attendance?: { id: number; check_in: string | null } | null;
+    server_time?: string;
+    geofence?: {
+        enabled: boolean;
+        geo_supported: boolean;
+        sites: { name: string; latitude: number; longitude: number; radius_m: number }[];
+        unconfigured: string[];
+    };
+    biometric?: { required: boolean; enrolled: boolean };
+}
+
+/** Error thrown by endpoints that return `{ code, error }`. */
+export interface ApiCodedError extends Error {
+    code?: string;
+    status?: number;
+    body?: Record<string, any>;
+}
+
 // ── Unauthorized handler ──────────────────────────────────────────────────────
 // Registered by SessionProvider so apiFetch can trigger a sign-out on 401.
 
@@ -118,6 +139,11 @@ async function apiFetch<T = any>(
     if (!response.ok) {
         const body = await response.json().catch(() => ({ error: 'Request failed' }));
         const raw = body.error || `Request failed (${response.status})`;
+        // Endpoints that return a machine-readable `code` (e.g. check-in) keep
+        // their own message and expose the code + body so screens can react.
+        if (typeof body.code === 'string') {
+            throw Object.assign(new Error(raw), { code: body.code, status: response.status, body });
+        }
         throw new Error(friendlyError(raw, response.status));
     }
 
@@ -369,6 +395,29 @@ export const apiClient = {
 
     // ── Attendance ────────────────────────────────────────────────────────────
 
+    // Live check-in / check-out (geofenced + biometric). Errors carry `code`.
+    getAttendanceStatus: (): Promise<AttendanceStatus> =>
+        apiFetch('/attendance/status'),
+
+    enrollAttendanceDevice: (data: { device_secret: string; device_name?: string; platform?: string }): Promise<{ status: 'enrolled' | 'already_enrolled' }> =>
+        apiFetch('/attendance/device/enroll', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        }),
+
+    punchAttendance: (data: {
+        action: 'check_in' | 'check_out';
+        latitude: number;
+        longitude: number;
+        accuracy?: number | null;
+        mocked?: boolean;
+        device_secret?: string;
+    }): Promise<{ status: 'success'; action: 'check_in' | 'check_out'; attendance_id: number; time: string; site: { name: string; distance_m: number | null } | null }> =>
+        apiFetch('/attendance/punch', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        }),
+
     getAttendanceHistory: (employeeId: number) =>
         apiFetch(`/attendance?employee_id=${employeeId}`),
 
@@ -387,9 +436,10 @@ export const apiClient = {
         check_in: string;
         check_out?: string;
         reason?: string;
+        timezone?: string;
         custom_values?: Record<string, any>;
         attachments?: Attachment[];
-    }) =>
+    }): Promise<{ status: 'success' | 'submitted_for_review'; id?: number; partial_success?: boolean; failed_attachments?: string[] }> =>
         apiFetch('/attendance/correction', {
             method: 'POST',
             body: JSON.stringify(data),

@@ -7,7 +7,7 @@ import { Router } from 'express';
 
 const router = Router();
 
-const LAST_UPDATED = '30 October 2026';
+const LAST_UPDATED = '9 November 2026';
 const PROVIDER = 'Octagon Nine W.L.L, Kingdom of Bahrain';
 
 function page(title: string, body: string): string {
@@ -54,6 +54,8 @@ notifications).</p>
 <tr><td>Work email address</td><td>Account activation (one-time code) and sign-in</td><td>Shadow servers (hashed index) and your employer's Odoo</td></tr>
 <tr><td>PIN</td><td>Sign-in</td><td>Stored only as a salted PBKDF2 hash on Shadow servers — never in plain text</td></tr>
 <tr><td>Requests you submit (time off, expenses, tickets) and photo attachments</td><td>Delivering them to your employer's ERP</td><td>Your employer's Odoo</td></tr>
+<tr><td>Precise location (GPS), only at the moment you tap Check in or Check out — never in the background</td><td>Confirming you are at your workplace, as required by your employer</td><td>Your employer's Odoo (on the attendance record); not kept by Shadow</td></tr>
+<tr><td>Face ID / fingerprint</td><td>Confirming it is you when you check in or out</td><td>Handled entirely by your phone's operating system. Shadow never receives or stores biometric data — only a random code your phone releases after a successful scan (stored as a hash on Shadow servers to link your account to one phone)</td></tr>
 <tr><td>Push notification token</td><td>Sending you status notifications</td><td>Shadow servers (Expo push service)</td></tr>
 <tr><td>Notification history</td><td>Showing your in-app notification list</td><td>Shadow servers</td></tr>
 </table>
@@ -65,7 +67,7 @@ servers, and your employer's own ERP system. All traffic is encrypted in transit
 (HTTPS).</p>
 
 <h2>Retention</h2>
-<p>App-side data (credential, push token, notification history, request cache) is kept while
+<p>App-side data (credential, push token, check-in phone link, notification history, request cache) is kept while
 your account is active and deleted when you delete your account. Records inside your
 employer's ERP (submitted requests, employment data) are retained under your employer's own
 policies.</p>

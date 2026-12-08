@@ -40,28 +40,16 @@ export function HealthCheck({ slug, manual = false }: Props) {
                 style={{
                     display: 'inline-flex', alignItems: 'center', gap: 6,
                     background: 'transparent', border: 'none', cursor: loading ? 'not-allowed' : 'pointer',
-                    fontSize: 12, color: '#475569', opacity: loading ? 0.5 : 1,
+                    fontSize: 13, color: 'var(--text-2)', opacity: loading ? 0.5 : 1,
                     fontFamily: 'inherit', padding: 0,
                 }}
             >
-                {loading ? (
-                    <>
-                        <span className="pulse-dot" style={{ width: 8, height: 8, borderRadius: 999, background: '#94A3B8', flexShrink: 0 }} />
-                        <span>Checking…</span>
-                    </>
-                ) : (
-                    <HealthDot status={status} latency={latency} />
-                )}
+                {loading ? <HealthDot status="unknown" /> : status === 'unknown'
+                    ? <span style={{ fontSize: 13, color: 'var(--accent-ink)', fontWeight: 500 }}>Test connection</span>
+                    : <HealthDot status={status} latency={latency} />}
             </button>
         );
     }
 
-    return loading ? (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span className="pulse-dot" style={{ width: 8, height: 8, borderRadius: 999, background: '#94A3B8', flexShrink: 0 }} />
-            <span style={{ fontSize: 12, color: '#94A3B8' }}>Checking…</span>
-        </span>
-    ) : (
-        <HealthDot status={status} latency={latency} />
-    );
+    return <HealthDot status={loading ? 'unknown' : status} latency={latency} />;
 }

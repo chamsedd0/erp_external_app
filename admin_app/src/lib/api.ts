@@ -1,4 +1,4 @@
-import type { Tenant, PlatformStats, TenantStats, HealthResult, TenantFormData, DeviceEntry, NotificationPage, SubscriptionPlan, ErrorLogEntry, ActivationEntry, InviteResult, TenantDiagnostics, CertificationRun, CertificationRunRequest } from './types';
+import type { Tenant, PlatformStats, TenantStats, HealthResult, TenantFormData, DeviceEntry, NotificationPage, SubscriptionPlan, ErrorLogEntry, ActivationEntry, InviteResult, TenantDiagnostics, CertificationRun, CertificationRunRequest, AttendanceOverview, CompanyAdmin, ChangeRequest, ChangeRequestUpdate } from './types';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
 const ADMIN_SECRET = process.env.ADMIN_SECRET ?? '';
@@ -94,6 +94,17 @@ export const api = {
     getDevices: (slug: string): Promise<DeviceEntry[]> =>
         adminFetch(`/admin/tenants/${slug}/devices`),
 
+    // ── Mobile check-in ───────────────────────────────────────────────────────
+
+    getAttendance: (slug: string): Promise<AttendanceOverview> =>
+        adminFetch(`/admin/tenants/${slug}/attendance`),
+
+    resetAttendanceDevice: (slug: string, employeeId: number): Promise<{ success: boolean }> =>
+        adminFetch(`/admin/tenants/${slug}/attendance/devices/${employeeId}`, { method: 'DELETE' }),
+
+    setupAttendanceRadiusField: (slug: string): Promise<{ success: boolean; field_created: boolean; view: string; warning?: string }> =>
+        adminFetch(`/admin/tenants/${slug}/attendance/radius-field`, { method: 'POST' }),
+
     getActivations: (slug: string): Promise<{ activations: ActivationEntry[] }> =>
         adminFetch(`/admin/tenants/${slug}/activations`),
 
@@ -146,4 +157,20 @@ export const api = {
 
     deletePlan: (id: string): Promise<{ success: boolean }> =>
         adminFetch(`/admin/plans/${id}`, { method: 'DELETE' }),
+    // ── Company console ───────────────────────────────────────────────────────
+
+    listCompanyAdmins: (slug: string): Promise<{ admins: CompanyAdmin[] }> =>
+        adminFetch(`/admin/tenants/${slug}/company-admins`),
+
+    addCompanyAdmin: (slug: string, data: { name: string; email: string; role: CompanyAdmin['role'] }): Promise<{ admin: CompanyAdmin }> =>
+        adminFetch(`/admin/tenants/${slug}/company-admins`, { method: 'POST', body: JSON.stringify(data) }),
+
+    removeCompanyAdmin: (slug: string, adminId: string): Promise<{ success: boolean }> =>
+        adminFetch(`/admin/tenants/${slug}/company-admins/${encodeURIComponent(adminId)}`, { method: 'DELETE' }),
+
+    listChangeRequests: (): Promise<{ requests: ChangeRequest[] }> =>
+        adminFetch('/admin/change-requests'),
+
+    updateChangeRequest: (slug: string, id: string, data: ChangeRequestUpdate): Promise<{ request: ChangeRequest }> =>
+        adminFetch(`/admin/tenants/${slug}/change-requests/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }),
 };

@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Shadow works</title>
+<meta name="claude:search" content="A one-page explainer of the Shadow HR app ecosystem: how the phone app, the company console, the operator console, the API, Redis and each company's Odoo connect. It walks through a request's journey, tenant isolation, the change-request loop, onboarding a new company, roles and how money flows, with a small revenue calculator. Diagrams are drawn as clean boxes and labelled arrows, like an architecture handbook.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm engineering handbook, written for a client who is not an engineer.
+   IDEA: the octagon-marked architecture sheet an operator pins above the desk.
+   PICTURE: the system map, one API spine with every party plugged into it.
+   COLOUR and TYPE: the console's own tokens, ink on cool grey, Shadow blue, company amber; IBM Plex.
+   LAYOUT: title band, then the map full width, then one figure per question, each with its caption. */
+:root{color-scheme:light dark;
+--bg:light-dark(#F4F6F9,#0B0D17);--sf:light-dark(#FFFFFF,#171B29);--ink:light-dark(#111827,#EEF0F5);
+--i2:light-dark(#4B5565,#A3A9B8);--i3:light-dark(#6B7487,#8A91A3);--ln:light-dark(rgba(17,24,39,.14),rgba(238,240,245,.14));
+--ac:light-dark(#2563EB,#7AA2FF);--acs:light-dark(#EAF0FD,#1A2547);--co:light-dark(#B45309,#F0B357);--cos:light-dark(#FDF4E4,#33270F);
+--ng:light-dark(#C8312F,#FF8A86);--side:#0B0D17}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'IBM Plex Sans',system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1240px;margin:0 auto}
+header.band{background:var(--side);color:#EEF0F5;padding-bottom:28px}
+.brand{display:flex;align-items:center;gap:10px;color:#A3A9B8;font-size:14px;margin-bottom:22px}
+.oct{width:22px;height:22px}
+h1{font-size:clamp(30px,4.2vw,48px);line-height:1.05;font-weight:600;margin:0 0 14px;text-wrap:balance;max-width:22ch}
+.lede{color:#A3A9B8;max-width:66ch;margin:0}
+nav.scroll{scrollbar-width:thin;scrollbar-color:#3a4256 transparent;display:flex;gap:6px;margin-top:24px;overflow-x:auto;padding-bottom:4px}
+nav.scroll a{flex:none;color:#EEF0F5;text-decoration:none;font-size:14px;padding:10px 14px;border:1px solid rgba(238,240,245,.16);border-radius:999px;min-height:44px;display:flex;align-items:center}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:#171B29;outline:none;border-color:#7AA2FF}
+h2{font-size:clamp(24px,2.6vw,32px);line-height:1.1;font-weight:600;margin:0 0 8px;text-wrap:balance}
+.sub{color:var(--i2);max-width:70ch;margin:0 0 22px}
+section{border-top:1px solid var(--ln)}
+figure{margin:0;background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:clamp(12px,2vw,24px)}
+.fw{overflow-x:auto}.fw svg{display:block;width:100%;height:auto;min-width:740px;color:var(--ink)}
+figcaption{color:var(--i2);font-size:15px;margin-top:14px;max-width:80ch}
+.hint{display:none;font-size:13px;color:var(--i3);margin-top:6px}@media(max-width:760px){.hint{display:block}}
+/* svg parts (styled from the page, nothing inside the svg) */
+.bx{fill:var(--sf);stroke:var(--ln);stroke-width:1.2}.bxs{fill:var(--bg);stroke:var(--ln)}
+.bxa{fill:var(--acs);stroke:var(--ac);stroke-width:1.4}.bxc{fill:var(--cos);stroke:var(--co);stroke-width:1.4}
+.t1{font:600 16px 'IBM Plex Sans',sans-serif;fill:var(--ink)}.t2{font:400 13px 'IBM Plex Sans',sans-serif;fill:var(--i2)}
+.tm{font:500 11.5px 'IBM Plex Mono',monospace;fill:var(--i2)}.tl{font:500 13px 'IBM Plex Sans',sans-serif;fill:var(--i2)}
+.tla{font:600 13px 'IBM Plex Sans',sans-serif;fill:var(--ac)}.tlc{font:600 13px 'IBM Plex Sans',sans-serif;fill:var(--co)}.tln{font:600 13px 'IBM Plex Sans',sans-serif;fill:var(--ng)}
+.ln{stroke:var(--i3);stroke-width:1.4;fill:none}.lna{stroke:var(--ac);stroke-width:2;fill:none}.lnc{stroke:var(--co);stroke-width:2;fill:none}.lnn{stroke:var(--ng);stroke-width:1.6;fill:none;stroke-dasharray:5 4}
+.dsh{stroke-dasharray:5 4}.life{stroke:var(--ln);stroke-width:1.4;stroke-dasharray:3 5}
+.hd{fill:var(--i3)}.hda{fill:var(--ac)}.hdc{fill:var(--co)}.hdn{fill:var(--ng)}
+.wall{fill:var(--ng);opacity:.12}.dot{fill:var(--ac)}
+/* steps */
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:0;background:var(--sf);border:1px solid var(--ln);border-radius:14px}
+ol.steps li{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:18px;padding:16px clamp(14px,2vw,24px);border-top:1px solid var(--ln)}
+ol.steps li:first-child{border-top:0}
+.who{font-weight:600;font-size:14px;white-space:nowrap}.who.s{color:var(--ac)}.who.c{color:var(--co)}.who.e{color:var(--i2)}
+ol.steps b{font-weight:600;display:block}ol.steps span{color:var(--i2);font-size:15px}
+@media(max-width:600px){ol.steps li{grid-template-columns:1fr;gap:2px}}
+/* table */
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--sf);border:1px solid var(--ln);border-radius:14px;overflow:hidden;font-size:15px}
+th,td{padding:11px 14px;text-align:left;border-top:1px solid var(--ln);vertical-align:top}
+thead th{border-top:0;font-weight:600;font-size:14px;color:var(--i2);background:var(--bg)}
+td.y{color:var(--ac);font-weight:600}td.n{color:var(--i3)}td.p{color:var(--co);font-weight:600}
+/* money */
+.money{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:1100px){.money{grid-template-columns:1fr}}.money .fw svg{min-width:520px;max-width:760px;margin:0 auto}
+.calc{background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:clamp(16px,2vw,24px)}
+.fields{display:grid;align-items:end;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+label{display:grid;gap:6px;font-size:14px;color:var(--i2)}
+input{font:16px 'IBM Plex Sans',sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:10px 12px;min-height:44px;width:100%}
+input:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.big{font-size:clamp(34px,5vw,48px);font-weight:600;line-height:1;margin:22px 0 4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{font-size:13px;color:var(--i3)}
+.split{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--bg);margin:14px 0 8px}
+.split i{display:block;height:100%;transition:width .3s}.split .a{background:var(--ac)}.split .c{background:var(--co)}
+.keys{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--i2)}.keys b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
+.rows{margin-top:22px;display:grid;gap:8px}
+.row{display:grid;grid-template-columns:6.5em minmax(0,1fr) 7em;gap:10px;align-items:center;font-size:14px}
+.row .bar{height:22px;background:var(--bg);border-radius:6px;overflow:hidden}.row .bar i{display:block;height:100%;background:var(--ac);border-radius:6px;transition:width .3s}
+.row .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
+@media(prefers-reduced-motion:reduce){.split i,.row .bar i{transition:none}}
+footer{color:var(--i3);font-size:14px}
+html{scroll-padding-top:16px}
+</style>
+</head>
+<body>
+<header class="band"><div class="in">
+  <div class="brand"><svg class="oct" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z" fill="none" stroke="#7AA2FF" stroke-width="2"/></svg>Shadow by Octagon9 · how it works</div>
+  <h1>One API sits between the phones, the two consoles and each company's Odoo</h1>
+  <p class="lede">Employees never touch Odoo directly, and neither does the company console. Every action goes through the Shadow API, which knows which company is asking from the sign-in token, then reads or writes that company's own Odoo.</p>
+  <nav class="scroll" aria-label="Sections">
+    <a href="#map">System map</a><a href="#journey">A request's journey</a><a href="#isolation">Keeping companies apart</a><a href="#changes">Change requests</a><a href="#onboarding">Adding a company</a><a href="#roles">Who can do what</a><a href="#money">Money</a>
+  </nav>
+</div></header>
+
+<section class="band" id="map"><div class="in">
+  <h2>Three kinds of people, one door</h2>
+  <p class="sub">Each group signs in its own way and gets its own token. The API turns that into a company, then talks to the services on the right.</p>
+  <figure>
+  <div class="fw"><svg viewBox="0 0 1000 520" role="img" aria-label="System map: employees, company admins and Shadow each connect to their own part of the Shadow API, which reads and writes each company's Odoo, keeps settings in Redis, and sends push notifications and sign-in emails.">
+    <defs>
+      <marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hd" d="M0,0L10,5L0,10z"/></marker>
+      <marker id="m1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hda" d="M0,0L10,5L0,10z"/></marker>
+      <marker id="m1c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hdc" d="M0,0L10,5L0,10z"/></marker>
+    </defs>
+    <!-- people -->
+    <rect class="bx" x="20" y="70" width="220" height="90" rx="10"/><text class="t1" x="38" y="106">Employees</text><text class="t2" x="38" y="128">Shadow app, iOS and Android</text>
+    <rect class="bxc" x="20" y="210" width="220" height="90" rx="10"/><text class="t1" x="38" y="246">Company admins</text><text class="t2" x="38" y="268">Company console (web)</text>
+    <rect class="bxa" x="20" y="350" width="220" height="90" rx="10"/><text class="t1" x="38" y="386">Shadow (you)</text><text class="t2" x="38" y="408">Operator console (web)</text>
+    <!-- api spine -->
+    <rect class="bxs" x="390" y="10" width="220" height="500" rx="14"/>
+    <text class="t1" x="500" y="38" text-anchor="middle">Shadow API</text><text class="tm" x="500" y="58" text-anchor="middle">api.octagonnine.com</text>
+    <rect class="bx" x="405" y="75" width="190" height="80" rx="8"/><text class="t1" x="420" y="106">Employee routes</text><text class="tm" x="420" y="128">/auth /time-off …</text>
+    <rect class="bx" x="405" y="215" width="190" height="80" rx="8"/><text class="t1" x="420" y="246">Company routes</text><text class="tm" x="420" y="268">/company</text>
+    <rect class="bx" x="405" y="355" width="190" height="80" rx="8"/><text class="t1" x="420" y="386">Operator routes</text><text class="tm" x="420" y="408">/admin</text>
+    <rect class="bx" x="405" y="455" width="190" height="40" rx="8"/><text class="tm" x="420" y="480">/cron/check-updates</text>
+    <!-- left arrows -->
+    <line class="ln" x1="240" y1="115" x2="403" y2="115" marker-end="url(#m1)"/><text class="tl" x="322" y="106" text-anchor="middle">requests, check-in</text><text class="tm" x="322" y="134" text-anchor="middle">employee token</text>
+    <line class="lnc" x1="240" y1="255" x2="403" y2="255" marker-end="url(#m1c)"/><text class="tlc" x="322" y="246" text-anchor="middle">staff and phones</text><text class="tm" x="322" y="274" text-anchor="middle">company token</text>
+    <line class="lna" x1="240" y1="395" x2="403" y2="395" marker-end="url(#m1a)"/><text class="tla" x="322" y="386" text-anchor="middle">tenants and billing</text><text class="tm" x="322" y="414" text-anchor="middle">admin secret</text>
+    <!-- services -->
+    <rect class="bx" x="760" y="30" width="220" height="110" rx="10"/><text class="t1" x="778" y="66">Company's Odoo</text><text class="t2" x="778" y="88">one per company</text><text class="tm" x="778" y="110">XML-RPC</text>
+    <rect class="bx" x="760" y="160" width="220" height="80" rx="10"/><text class="t1" x="778" y="194">Upstash Redis</text><text class="t2" x="778" y="216">logins, phones, settings, logs</text>
+    <rect class="bx" x="760" y="260" width="220" height="80" rx="10"/><text class="t1" x="778" y="294">Expo push</text><text class="t2" x="778" y="316">notifications to phones</text>
+    <rect class="bx" x="760" y="360" width="220" height="70" rx="10"/><text class="t1" x="778" y="390">Resend</text><text class="t2" x="778" y="411">sign-in code emails</text>
+    <rect class="bx" x="760" y="450" width="220" height="50" rx="10"/><text class="t1" x="778" y="480">Vercel cron</text>
+    <line class="ln" x1="610" y1="85" x2="758" y2="85" marker-start="url(#m1)" marker-end="url(#m1)"/><text class="tl" x="685" y="76" text-anchor="middle">reads and writes</text>
+    <line class="ln" x1="610" y1="200" x2="758" y2="200" marker-start="url(#m1)" marker-end="url(#m1)"/><text class="tl" x="685" y="191" text-anchor="middle">stores and reads</text>
+    <line class="ln" x1="610" y1="300" x2="758" y2="300" marker-end="url(#m1)"/><text class="tl" x="685" y="291" text-anchor="middle">sends pushes</text>
+    <line class="ln" x1="610" y1="395" x2="758" y2="395" marker-end="url(#m1)"/><text class="tl" x="685" y="386" text-anchor="middle">sends codes</text>
+    <line class="ln dsh" x1="758" y1="475" x2="597" y2="475" marker-end="url(#m1)"/><text class="tl" x="685" y="466" text-anchor="middle">every 15 minutes</text>
+  </svg></div>
+  <p class="hint">Scroll sideways to see the whole drawing.</p>
+  <figcaption>Odoo stays the source of truth for HR data: employees, leave, attendance, expenses. Redis only holds what Odoo has no place for, such as app logins, which phone is linked to whom, console admins, change requests and activity logs. The server runs on Vercel, so there's no machine to patch.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" id="journey"><div class="in">
+  <h2>A time-off request, from tap to "approved"</h2>
+  <p class="sub">The manager keeps approving in Odoo as they always have. Shadow notices the change and tells the employee.</p>
+  <figure>
+  <div class="fw"><svg viewBox="0 0 1000 470" role="img" aria-label="Sequence: the phone sends a request to the API, the API creates it in Odoo, the manager approves in Odoo, the API's 15-minute check sees the change and pushes a notification to the phone.">
+    <defs>
+      <marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hd" d="M0,0L10,5L0,10z"/></marker>
+      <marker id="m2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hda" d="M0,0L10,5L0,10z"/></marker>
+      <marker id="m2c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hdc" d="M0,0L10,5L0,10z"/></marker>
+    </defs>
+    <rect class="bx" x="40" y="14" width="140" height="44" rx="8"/><text class="t1" x="110" y="42" text-anchor="middle">Employee's phone</text>
+    <rect class="bxs" x="320" y="14" width="140" height="44" rx="8"/><text class="t1" x="390" y="42" text-anchor="middle">Shadow API</text>
+    <rect class="bx" x="580" y="14" width="140" height="44" rx="8"/><text class="t1" x="650" y="42" text-anchor="middle">Company's Odoo</text>
+    <rect class="bxc" x="820" y="14" width="140" height="44" rx="8"/><text class="t1" x="890" y="42" text-anchor="middle">Manager</text>
+    <line class="life" x1="110" y1="58" x2="110" y2="450"/><line class="life" x1="390" y1="58" x2="390" y2="450"/><line class="life" x1="650" y1="58" x2="650" y2="450"/><line class="life" x1="890" y1="58" x2="890" y2="450"/>
+    <line class="ln" x1="110" y1="105" x2="386" y2="105" marker-end="url(#m2)"/><text class="tl" x="250" y="96" text-anchor="middle">sends time-off request</text>
+    <line class="ln" x1="390" y1="150" x2="646" y2="150" marker-end="url(#m2)"/><text class="tl" x="520" y="141" text-anchor="middle">creates the leave</text>
+    <line class="ln dsh" x1="650" y1="190" x2="394" y2="190" marker-end="url(#m2)"/><text class="tl" x="520" y="181" text-anchor="middle">saved, waiting</text>
+    <line class="ln dsh" x1="390" y1="230" x2="114" y2="230" marker-end="url(#m2)"/><text class="tl" x="250" y="221" text-anchor="middle">shows "pending"</text>
+    <line class="lnc" x1="890" y1="280" x2="654" y2="280" marker-end="url(#m2c)"/><text class="tlc" x="770" y="271" text-anchor="middle">approves in Odoo</text>
+    <line class="ln" x1="390" y1="330" x2="646" y2="330" marker-end="url(#m2)"/><text class="tl" x="520" y="321" text-anchor="middle">every 15 min: anything new?</text>
+    <line class="ln dsh" x1="650" y1="370" x2="394" y2="370" marker-end="url(#m2)"/><text class="tl" x="520" y="361" text-anchor="middle">status is now approved</text>
+    <line class="lna" x1="390" y1="420" x2="114" y2="420" marker-end="url(#m2a)"/><text class="tla" x="250" y="411" text-anchor="middle">push via Expo: "approved"</text>
+  </svg></div>
+  <p class="hint">Scroll sideways to see the whole drawing.</p>
+  <figcaption>Expenses, helpdesk tickets and attendance corrections follow the same path. The 15-minute check is a Vercel cron job, so the worst case is a notification that arrives a quarter of an hour after the manager clicks.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" id="isolation"><div class="in">
+  <h2>Each company only ever sees itself</h2>
+  <p class="sub">The company is never taken from what the browser or phone sends. It comes from the signed token, so changing a number in a request gets you nothing.</p>
+  <figure>
+  <div class="fw"><svg viewBox="0 0 1000 360" role="img" aria-label="Two companies side by side. Each one's token names its own company; the API uses that to pick its own Redis keys and its own Odoo. A wall between them shows that no route crosses over.">
+    <defs><marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hd" d="M0,0L10,5L0,10z"/></marker></defs>
+    <rect class="wall" x="482" y="10" width="36" height="340" rx="6"/>
+    <text class="tln" x="500" y="185" text-anchor="middle" transform="rotate(-90 500 185)">no route crosses this line</text>
+    <g>
+      <rect class="bx" x="40" y="20" width="400" height="64" rx="10"/><text class="t1" x="60" y="48">Company A: phones and console</text><text class="tm" x="60" y="70">token says tenant = company-a</text>
+      <line class="ln" x1="240" y1="84" x2="240" y2="126" marker-end="url(#m3)"/>
+      <rect class="bxs" x="40" y="128" width="400" height="64" rx="10"/><text class="t1" x="60" y="156">Shadow API</text><text class="t2" x="60" y="178">checks the token, picks company-a</text>
+      <line class="ln" x1="140" y1="192" x2="140" y2="244" marker-end="url(#m3)"/><line class="ln" x1="340" y1="192" x2="340" y2="244" marker-end="url(#m3)"/>
+      <rect class="bx" x="40" y="246" width="190" height="90" rx="10"/><text class="t1" x="56" y="276">Redis keys</text><text class="tm" x="56" y="300">shadow:t:company-a:*</text>
+      <rect class="bx" x="250" y="246" width="190" height="90" rx="10"/><text class="t1" x="266" y="276">Odoo of A</text><text class="t2" x="266" y="300">its own server, its own user</text>
+    </g>
+    <g>
+      <rect class="bx" x="560" y="20" width="400" height="64" rx="10"/><text class="t1" x="580" y="48">Company B: phones and console</text><text class="tm" x="580" y="70">token says tenant = company-b</text>
+      <line class="ln" x1="760" y1="84" x2="760" y2="126" marker-end="url(#m3)"/>
+      <rect class="bxs" x="560" y="128" width="400" height="64" rx="10"/><text class="t1" x="580" y="156">Shadow API</text><text class="t2" x="580" y="178">checks the token, picks company-b</text>
+      <line class="ln" x1="660" y1="192" x2="660" y2="244" marker-end="url(#m3)"/><line class="ln" x1="860" y1="192" x2="860" y2="244" marker-end="url(#m3)"/>
+      <rect class="bx" x="560" y="246" width="190" height="90" rx="10"/><text class="t1" x="576" y="276">Redis keys</text><text class="tm" x="576" y="300">shadow:t:company-b:*</text>
+      <rect class="bx" x="770" y="246" width="190" height="90" rx="10"/><text class="t1" x="786" y="276">Odoo of B</text><text class="t2" x="786" y="300">its own server, its own user</text>
+    </g>
+  </svg></div>
+  <p class="hint">Scroll sideways to see the whole drawing.</p>
+  <figcaption>Employee tokens and company-console tokens are signed differently, so one can't be used in place of the other. The console re-checks the admin and their role on every request, so removing someone takes effect on their next click. Automated tests try every company-console route from the wrong company and expect a refusal.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" id="changes"><div class="in">
+  <h2>How a change gets asked for, priced and shipped</h2>
+  <p class="sub">The company asks from its console. Nothing is built until the owner has seen a price and said yes.</p>
+  <figure>
+  <div class="fw"><svg viewBox="0 0 1000 250" role="img" aria-label="Change request states: submitted, estimated, approved, in progress, done. Shadow prices it, the owner approves, Shadow builds and ships. Either side can decline before work starts.">
+    <defs>
+      <marker id="m4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hda" d="M0,0L10,5L0,10z"/></marker>
+      <marker id="m4c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hdc" d="M0,0L10,5L0,10z"/></marker>
+      <marker id="m4n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hdn" d="M0,0L10,5L0,10z"/></marker>
+    </defs>
+    <rect class="bxc" x="10" y="60" width="150" height="60" rx="10"/><text class="t1" x="85" y="88" text-anchor="middle">Submitted</text><text class="t2" x="85" y="107" text-anchor="middle">company asks</text>
+    <rect class="bx" x="220" y="60" width="150" height="60" rx="10"/><text class="t1" x="295" y="88" text-anchor="middle">Estimated</text><text class="t2" x="295" y="107" text-anchor="middle">price + hours</text>
+    <rect class="bx" x="430" y="60" width="150" height="60" rx="10"/><text class="t1" x="505" y="88" text-anchor="middle">Approved</text><text class="t2" x="505" y="107" text-anchor="middle">owner said yes</text>
+    <rect class="bx" x="640" y="60" width="150" height="60" rx="10"/><text class="t1" x="715" y="88" text-anchor="middle">In progress</text><text class="t2" x="715" y="107" text-anchor="middle">being built</text>
+    <rect class="bxa" x="850" y="60" width="140" height="60" rx="10"/><text class="t1" x="920" y="88" text-anchor="middle">Done</text><text class="t2" x="920" y="107" text-anchor="middle">shipped</text>
+    <line class="lna" x1="160" y1="90" x2="218" y2="90" marker-end="url(#m4a)"/><text class="tla" x="190" y="48" text-anchor="middle">Shadow prices</text>
+    <line class="lnc" x1="370" y1="90" x2="428" y2="90" marker-end="url(#m4c)"/><text class="tlc" x="400" y="48" text-anchor="middle">owner approves</text>
+    <line class="lna" x1="580" y1="90" x2="638" y2="90" marker-end="url(#m4a)"/><text class="tla" x="610" y="48" text-anchor="middle">Shadow starts</text>
+    <line class="lna" x1="790" y1="90" x2="848" y2="90" marker-end="url(#m4a)"/><text class="tla" x="820" y="48" text-anchor="middle">Shadow ships</text>
+    <path class="lna" d="M260,60 C260,22 330,22 330,58" marker-end="url(#m4a)"/><text class="tla" x="295" y="16" text-anchor="middle">re-price</text>
+    <rect class="bx" x="220" y="180" width="150" height="56" rx="10"/><text class="t1" x="295" y="214" text-anchor="middle">Declined</text>
+    <path class="lnn" d="M85,120 L85,208 L218,208" marker-end="url(#m4n)"/><text class="tln" x="92" y="162">Shadow says no</text>
+    <line class="lnn" x1="295" y1="120" x2="295" y2="178" marker-end="url(#m4n)"/><text class="tln" x="303" y="156">owner says no</text>
+  </svg></div>
+  <p class="hint">Scroll sideways to see the whole drawing.</p>
+  <figcaption>Amber steps belong to the company, blue steps to Shadow. HR admins can send requests, but only the owner can approve or decline a price. Every move lands in the company's activity log, so both sides can see who agreed to what and when.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" id="onboarding"><div class="in">
+  <h2>Adding a new company takes seven steps, three of them yours</h2>
+  <p class="sub">After the first three, the company runs its own side. You don't touch employee accounts unless they ask.</p>
+  <ol class="steps">
+    <li><div class="who s">Shadow</div><div><b>Create the company in the operator console</b><span>Name, Odoo address, database, and an Odoo user for Shadow to act as. It gets an SP number such as SP-00002.</span></div></li>
+    <li><div class="who s">Shadow</div><div><b>Run the connection check</b><span>Shadow signs in to their Odoo, reads the version and checks the modules it needs: employees, time off, attendance, expenses.</span></div></li>
+    <li><div class="who s">Shadow</div><div><b>Add the company's owner</b><span>From the client's Company console tab: name and work email. That's the only account you create for them.</span></div></li>
+    <li><div class="who c">Company owner</div><div><b>Sign in to the company console</b><span>Company code plus email, then a 6-digit code sent by email. No passwords to forget or leak.</span></div></li>
+    <li><div class="who c">Owner or HR</div><div><b>Invite employees and add colleagues</b><span>Each invite makes a one-time code for one employee. The owner can add HR admins and read-only viewers.</span></div></li>
+    <li><div class="who e">Employee</div><div><b>Install Shadow and activate</b><span>From the App Store or Google Play: company code, the invite code, then a PIN of their own.</span></div></li>
+    <li><div class="who e">Employee</div><div><b>Check in for the first time</b><span>If check-in is on, that phone becomes theirs for check-in. A new phone needs HR to release the old one from the console.</span></div></li>
+  </ol>
+</div></section>
+
+<section class="band" id="roles"><div class="in">
+  <h2>Who can do what</h2>
+  <p class="sub">Enforced on the server, not just hidden in the screens.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Action</th><th>Owner</th><th>HR admin</th><th>Viewer</th><th>Shadow</th></tr></thead>
+    <tbody>
+      <tr><td>See employees, phones, activity</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+      <tr><td>Invite employees, remove app access</td><td class="y">Yes</td><td class="y">Yes</td><td class="n">No</td><td class="n">No</td></tr>
+      <tr><td>Release a phone, change check-in rules</td><td class="y">Yes</td><td class="y">Yes</td><td class="n">No</td><td class="y">Yes</td></tr>
+      <tr><td>Send a change request</td><td class="y">Yes</td><td class="y">Yes</td><td class="n">No</td><td class="n">No</td></tr>
+      <tr><td>Approve or decline a price</td><td class="y">Yes</td><td class="n">No</td><td class="n">No</td><td class="n">No</td></tr>
+      <tr><td>Price, start and finish a request</td><td class="n">No</td><td class="n">No</td><td class="n">No</td><td class="y">Yes</td></tr>
+      <tr><td>See plan and billing</td><td class="y">Yes</td><td class="n">No</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+      <tr><td>Add or remove console admins</td><td class="y">Yes</td><td class="n">No</td><td class="n">No</td><td class="y">Yes</td></tr>
+      <tr><td>Create companies, set plans, suspend</td><td class="n">No</td><td class="n">No</td><td class="n">No</td><td class="y">Yes</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="money"><div class="in">
+  <h2>Where the money comes from and where it goes</h2>
+  <p class="sub">Two incomes: the monthly subscription each company pays, and the change requests they approve. The prices are yours to set; the calculator only shows how they add up.</p>
+  <div class="money">
+    <figure>
+    <div class="fw"><svg viewBox="0 0 620 400" role="img" aria-label="Money flow: each company pays Shadow a monthly subscription and pays for approved change requests. Shadow pays for hosting, the database, email and the two app stores.">
+      <defs>
+        <marker id="m5a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hda" d="M0,0L10,5L0,10z"/></marker>
+        <marker id="m5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hdc" d="M0,0L10,5L0,10z"/></marker>
+        <marker id="m5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hd" d="M0,0L10,5L0,10z"/></marker>
+      </defs>
+      <rect class="bxc" x="10" y="40" width="170" height="70" rx="10"/><text class="t1" x="28" y="70">Company A</text><text class="t2" x="28" y="92">fixed monthly plan</text>
+      <rect class="bxc" x="10" y="150" width="170" height="70" rx="10"/><text class="t1" x="28" y="180">Company B</text><text class="t2" x="28" y="202">price per app user</text>
+      <rect class="bxc" x="10" y="260" width="170" height="70" rx="10"/><text class="t1" x="28" y="290">Company C</text><text class="t2" x="28" y="312">custom amount</text>
+      <rect class="bxa" x="250" y="130" width="130" height="110" rx="12"/><text class="t1" x="315" y="178" text-anchor="middle">Shadow</text><text class="t2" x="315" y="198" text-anchor="middle">Octagon9</text>
+      <path class="lnc" d="M180,75 C215,75 215,160 248,160" marker-end="url(#m5c)"/>
+      <line class="lnc" x1="180" y1="185" x2="248" y2="185" marker-end="url(#m5c)"/>
+      <path class="lnc" d="M180,295 C215,295 215,210 248,210" marker-end="url(#m5c)"/>
+      <text class="tlc" x="200" y="30">subscriptions</text>
+      <text class="tlc" x="190" y="362">+ approved change requests</text>
+      <rect class="bx" x="450" y="30" width="160" height="50" rx="8"/><text class="t1" x="466" y="60">Vercel</text>
+      <rect class="bx" x="450" y="100" width="160" height="50" rx="8"/><text class="t1" x="466" y="130">Upstash Redis</text>
+      <rect class="bx" x="450" y="170" width="160" height="50" rx="8"/><text class="t1" x="466" y="200">Resend</text>
+      <rect class="bx" x="450" y="240" width="160" height="50" rx="8"/><text class="t1" x="466" y="270">Apple developer</text>
+      <rect class="bx" x="450" y="310" width="160" height="50" rx="8"/><text class="t1" x="466" y="340">Google Play</text>
+      <path class="ln" d="M380,165 C415,165 415,55 448,55" marker-end="url(#m5)"/>
+      <path class="ln" d="M380,175 C415,175 415,125 448,125" marker-end="url(#m5)"/>
+      <line class="ln" x1="380" y1="195" x2="448" y2="195" marker-end="url(#m5)"/>
+      <path class="ln" d="M380,215 C415,215 415,265 448,265" marker-end="url(#m5)"/>
+      <path class="ln" d="M380,225 C415,225 415,335 448,335" marker-end="url(#m5)"/>
+      <text class="tl" x="415" y="390" text-anchor="middle">running costs</text>
+    </svg></div>
+    <figcaption>The server supports three ways to bill: a fixed monthly amount, a price per employee who has activated the app, or a custom amount you type in. The company sees its own plan in its console.</figcaption>
+    </figure>
+    <div class="calc">
+      <div class="fields">
+        <label for="n">Companies<input id="n" type="number" min="0" step="1" value="5" inputmode="numeric"></label>
+        <label for="u">App users per company<input id="u" type="number" min="0" step="1" value="40" inputmode="numeric"></label>
+        <label for="p">Price per user, $/month<input id="p" type="number" min="0" step="0.5" value="4" inputmode="decimal"></label>
+        <label for="h">Change hours per month<input id="h" type="number" min="0" step="1" value="10" inputmode="numeric"></label>
+        <label for="r">Hourly rate, $<input id="r" type="number" min="0" step="1" value="30" inputmode="numeric"></label>
+      </div>
+      <div class="big" id="tot">$0</div>
+      <div class="note" id="yr">per month</div>
+      <div class="split" aria-hidden="true"><i class="a" id="ba"></i><i class="c" id="bc"></i></div>
+      <div class="keys"><span><i class="sw" style="background:var(--ac)"></i>Subscriptions <b id="ks">$0</b></span><span><i class="sw" style="background:var(--co)"></i>Change work <b id="kc">$0</b></span></div>
+      <div class="rows" id="rows" aria-label="Monthly subscriptions as the number of companies grows"></div>
+      <p class="note">Example numbers, not a proposal. Type the client's own prices. Running costs aren't subtracted.</p>
+    </div>
+  </div>
+</div></section>
+
+<footer class="band"><div class="in">Drawn from the Shadow codebase as of December 2026: backend, phone app, operator console and company console.</div></footer>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const fmt = v => '$' + Math.round(v).toLocaleString('en-US');
+  const num = id => { const v = parseFloat($(id).value); return Number.isFinite(v) && v > 0 ? v : 0; };
+  const draw = () => {
+    const n = num('n'), u = num('u'), p = num('p'), h = num('h'), r = num('r');
+    const subs = n * u * p, work = h * r, total = subs + work;
+    $('tot').textContent = fmt(total);
+    $('yr').textContent = 'per month · ' + fmt(total * 12) + ' a year';
+    $('ks').textContent = fmt(subs); $('kc').textContent = fmt(work);
+    $('ba').style.width = total ? (subs / total * 100) + '%' : '0';
+    $('bc').style.width = total ? (work / total * 100) + '%' : '0';
+    const counts = [...new Set([1, 5, 10, 25, 50, Math.round(n)].filter(c => c > 0))].sort((a, b) => a - b);
+    const max = Math.max(...counts) * u * p || 1;
+    $('rows').innerHTML = counts.map(c => {
+      const v = c * u * p;
+      return '<div class="row"><span>' + c + (c === 1 ? ' company' : ' companies') + '</span><div class="bar"><i style="width:' + (v / max * 100).toFixed(1) + '%"></i></div><span class="v">' + fmt(v) + '</span></div>';
+    }).join('');
+  };
+  for (const id of ['n', 'u', 'p', 'h', 'r']) $(id).addEventListener('input', draw);
+  draw();
+}
+</script>
+</body>
+</html>

@@ -2,11 +2,11 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Search, Building2 } from 'lucide-react';
 import type { Tenant } from '@/lib/types';
-import { DSStatusBadge, DSPlanBadge, MonoChip, Th, DSTextInput, DSSelectInput } from '@/components/ui/primitives';
-import { RenewalBadge } from '@/components/renewal-badge';
+import { DSStatusBadge, DSPlanBadge, Th, DSTextInput, DSSelectInput, DSRenewalBadge, STATUS_META } from '@/components/ui/primitives';
 import { HealthCheck } from '@/components/health-check';
-import { Search, Eye, Pencil, Building2 } from 'lucide-react';
 
 const PLAN_ORDER: Record<string, number> = { starter: 0, professional: 1, enterprise: 2 };
 
@@ -16,12 +16,26 @@ interface Props {
     tenants: Tenant[];
 }
 
+const monthly = (t: Tenant) => t.billing_monthly_amount ?? t.monthly_amount ?? 0;
+const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/[-_]/g, ' ');
+
+function compareRenewal(a: Tenant, b: Tenant) {
+    // Clients without a renewal date (setup pending) always sort last
+    if (!a.subscription_renewal && !b.subscription_renewal) return 0;
+    if (!a.subscription_renewal) return 1;
+    if (!b.subscription_renewal) return -1;
+    return a.subscription_renewal.localeCompare(b.subscription_renewal);
+}
+
 export function ClientsTableClient({ tenants }: Props) {
+    const router = useRouter();
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [planFilter, setPlanFilter] = useState('');
     const [sortKey, setSortKey] = useState<SortKey>('name');
     const [sortAsc, setSortAsc] = useState(true);
+
+    const plans = useMemo(() => Array.from(new Set(tenants.map((t) => t.subscription_plan).filter(Boolean))).sort(), [tenants]);
 
     function toggleSort(key: SortKey) {
         if (sortKey === key) setSortAsc((a) => !a);
@@ -29,136 +43,98 @@ export function ClientsTableClient({ tenants }: Props) {
     }
 
     const filtered = useMemo(() => {
-        let list = [...tenants];
-        if (search) {
-            const q = search.toLowerCase();
-            list = list.filter(
-                (t) =>
-                    t.name.toLowerCase().includes(q) ||
-                    t.slug.toLowerCase().includes(q) ||
-                    t.contact_email.toLowerCase().includes(q)
-            );
-        }
-        if (statusFilter) list = list.filter((t) => t.subscription_status === statusFilter);
-        if (planFilter) list = list.filter((t) => t.subscription_plan === planFilter);
-
-        list.sort((a, b) => {
+        const q = search.trim().toLowerCase();
+        const list = tenants.filter((t) => {
+            if (statusFilter && t.subscription_status !== statusFilter) return false;
+            if (planFilter && t.subscription_plan !== planFilter) return false;
+            if (!q) return true;
+            return [t.name, t.slug, t.contact_email, t.subscription_number ?? ''].some((v) => v.toLowerCase().includes(q));
+        });
+        return [...list].sort((a, b) => {
             let cmp = 0;
-            if (sortKey === 'name') cmp = a.name.localeCompare(b.name);
-            else if (sortKey === 'plan') cmp = (PLAN_ORDER[a.subscription_plan] ?? 999) - (PLAN_ORDER[b.subscription_plan] ?? 999);
+            if (sortKey === 'name') cmp = a.name.trim().localeCompare(b.name.trim());
+            else if (sortKey === 'plan') cmp = (PLAN_ORDER[a.subscription_plan] ?? 99) - (PLAN_ORDER[b.subscription_plan] ?? 99);
             else if (sortKey === 'status') cmp = a.subscription_status.localeCompare(b.subscription_status);
-            else if (sortKey === 'renewal') {
-                    // empty (draft) renewals sort last regardless of direction
-                    if (!a.subscription_renewal && !b.subscription_renewal) cmp = 0;
-                    else if (!a.subscription_renewal) cmp = 1;
-                    else if (!b.subscription_renewal) cmp = -1;
-                    else cmp = a.subscription_renewal.localeCompare(b.subscription_renewal);
-                }
-            else if (sortKey === 'amount') cmp = (a.billing_monthly_amount ?? a.monthly_amount) - (b.billing_monthly_amount ?? b.monthly_amount);
+            else if (sortKey === 'renewal') cmp = compareRenewal(a, b);
+            else if (sortKey === 'amount') cmp = monthly(a) - monthly(b);
             return sortAsc ? cmp : -cmp;
         });
-        return list;
     }, [tenants, search, statusFilter, planFilter, sortKey, sortAsc]);
 
-    const hasFilters = search || statusFilter || planFilter;
-
-    const initials = (name: string) =>
-        name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
+    const hasFilters = Boolean(search || statusFilter || planFilter);
+    const dir = sortAsc ? 'asc' : 'desc';
 
     return (
         <>
-            {/* Filters */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
                 <div style={{ flex: '1 1 280px', maxWidth: 360 }}>
                     <DSTextInput
                         type="search"
-                        placeholder="Search by name, slug, or email…"
+                        aria-label="Search clients"
+                        placeholder="Search"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        leftIcon={<Search size={14} />}
+                        leftIcon={<Search size={16} strokeWidth={1.5} />}
                     />
                 </div>
-                <div style={{ width: 165 }}>
+                <div style={{ width: 180 }}>
                     <DSSelectInput
+                        aria-label="Filter by status"
                         value={statusFilter}
                         onChange={(e) => setStatusFilter(e.target.value)}
                         options={[
-                            { value: '', label: 'All statuses' },
-                            { value: 'draft', label: 'Draft' },
-                            { value: 'trial', label: 'Trial' },
-                            { value: 'active', label: 'Active' },
-                            { value: 'overdue', label: 'Overdue' },
-                            { value: 'suspended', label: 'Suspended' },
-                            { value: 'cancelled', label: 'Cancelled' },
+                            { value: '', label: 'Any status' },
+                            ...Object.entries(STATUS_META).map(([value, m]) => ({ value, label: m.label })),
                         ]}
                     />
                 </div>
-                <div style={{ width: 150 }}>
+                <div style={{ width: 160 }}>
                     <DSSelectInput
+                        aria-label="Filter by plan"
                         value={planFilter}
                         onChange={(e) => setPlanFilter(e.target.value)}
-                        options={[
-                            { value: '', label: 'All plans' },
-                            { value: 'starter', label: 'Starter' },
-                            { value: 'professional', label: 'Professional' },
-                            { value: 'enterprise', label: 'Enterprise' },
-                        ]}
+                        options={[{ value: '', label: 'Any plan' }, ...plans.map((p) => ({ value: p, label: titleCase(p) }))]}
                     />
                 </div>
                 {hasFilters && (
                     <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
                         onClick={() => { setSearch(''); setStatusFilter(''); setPlanFilter(''); }}
-                        style={{
-                            background: 'none', border: 'none', cursor: 'pointer',
-                            fontSize: 13, color: '#64748B', padding: '6px 8px',
-                            fontFamily: 'inherit',
-                        }}
                     >
-                        Clear
+                        Clear filters
                     </button>
                 )}
-                <div style={{ marginLeft: 'auto', fontSize: 13, color: '#94A3B8' }}>
+                <div className="meta num" style={{ marginLeft: 'auto' }}>
                     {filtered.length} of {tenants.length}
                 </div>
             </div>
 
-            {/* Table or empty */}
-            {filtered.length === 0 ? (
-                <div style={{
-                    background: '#fff', borderRadius: 12,
-                    border: '1px solid #E2E8F0',
-                    boxShadow: '0 1px 3px rgba(15,23,42,0.04)',
-                    padding: '64px 20px', textAlign: 'center',
-                }}>
-                    <div style={{
-                        display: 'inline-flex', width: 56, height: 56,
-                        borderRadius: 12, background: '#F1F5F9', color: '#94A3B8',
-                        alignItems: 'center', justifyContent: 'center', marginBottom: 14,
-                    }}>
-                        <Building2 size={26} />
+            <div className="table-card">
+                {filtered.length === 0 ? (
+                    <div style={{ padding: '64px 20px', textAlign: 'center' }}>
+                        <Building2 size={24} strokeWidth={1.5} color="#6B7487" />
+                        <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--text)', marginTop: 12 }}>
+                            {tenants.length === 0 ? 'No clients yet' : 'No client matches these filters'}
+                        </div>
+                        <div style={{ fontSize: 13, color: 'var(--text-2)', marginTop: 4 }}>
+                            {tenants.length === 0 ? 'Add a company and connect its Odoo to get started.' : 'Clear the filters to see every client.'}
+                        </div>
+                        {tenants.length === 0 && (
+                            <Link href="/clients/new" className="btn btn-primary" style={{ marginTop: 16 }}>Add client</Link>
+                        )}
                     </div>
-                    <div style={{ fontSize: 16, fontWeight: 600, color: '#0F172A' }}>No clients found</div>
-                    <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>
-                        Try adjusting your filters or clear them to see all tenants.
-                    </div>
-                </div>
-            ) : (
-                <div style={{
-                    background: '#fff', borderRadius: 12,
-                    border: '1px solid #E2E8F0', overflow: 'hidden',
-                    boxShadow: '0 1px 3px rgba(15,23,42,0.04)',
-                }}>
+                ) : (
                     <div style={{ overflowX: 'auto' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+                        <table className="table">
                             <thead>
-                                <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
-                                    <Th label="Company"     active={sortKey === 'name'}    dir={sortAsc ? 'asc' : 'desc'} onClick={() => toggleSort('name')} />
-                                    <Th label="Plan"        active={sortKey === 'plan'}    dir={sortAsc ? 'asc' : 'desc'} onClick={() => toggleSort('plan')} />
-                                    <Th label="Status"      active={sortKey === 'status'}  dir={sortAsc ? 'asc' : 'desc'} onClick={() => toggleSort('status')} />
-                                    <Th label="Renewal"     active={sortKey === 'renewal'} dir={sortAsc ? 'asc' : 'desc'} onClick={() => toggleSort('renewal')} />
-                                    <Th label="MRR"         active={sortKey === 'amount'}  dir={sortAsc ? 'asc' : 'desc'} onClick={() => toggleSort('amount')} align="right" />
-                                    <Th label="Odoo Health" />
-                                    <Th label="" align="right" />
+                                <tr>
+                                    <Th label="Company" active={sortKey === 'name'} dir={dir} onClick={() => toggleSort('name')} />
+                                    <Th label="Status" active={sortKey === 'status'} dir={dir} onClick={() => toggleSort('status')} />
+                                    <Th label="Plan" active={sortKey === 'plan'} dir={dir} onClick={() => toggleSort('plan')} />
+                                    <Th label="Odoo link" />
+                                    <Th label="Next renewal" active={sortKey === 'renewal'} dir={dir} onClick={() => toggleSort('renewal')} />
+                                    <Th label="Per month" active={sortKey === 'amount'} dir={dir} onClick={() => toggleSort('amount')} align="right" />
                                 </tr>
                             </thead>
                             <tbody>
@@ -166,88 +142,38 @@ export function ClientsTableClient({ tenants }: Props) {
                                     <tr
                                         key={t.slug}
                                         className="row-hover"
-                                        style={{ borderTop: '1px solid #F1F5F9' }}
+                                        style={{ cursor: 'pointer' }}
+                                        onClick={() => router.push(`/clients/${t.slug}`)}
                                     >
-                                        {/* Company */}
-                                        <td style={{ padding: '14px 16px' }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                                <div style={{
-                                                    width: 32, height: 32, borderRadius: 8,
-                                                    background: '#F1F5F9', color: '#475569',
-                                                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                                                    fontSize: 12, fontWeight: 600,
-                                                }}>
-                                                    {initials(t.name)}
-                                                </div>
-                                                <div style={{ minWidth: 0 }}>
-                                                    <div style={{ fontWeight: 500, color: '#0F172A' }}>{t.name}</div>
-                                                    <div style={{ marginTop: 2 }}><MonoChip size={12}>{t.slug}</MonoChip></div>
-                                                </div>
+                                        <td>
+                                            <Link href={`/clients/${t.slug}`} className="cell-title" onClick={(e) => e.stopPropagation()}>
+                                                {t.name.trim()}
+                                            </Link>
+                                            <div className="meta mono" style={{ marginTop: 2 }}>
+                                                {t.subscription_number ? `${t.subscription_number}  ${t.slug}` : t.slug}
                                             </div>
                                         </td>
-                                        {/* Plan */}
-                                        <td style={{ padding: '14px 16px' }}>
-                                            <DSPlanBadge plan={t.subscription_plan} />
+                                        <td>
+                                            <DSStatusBadge status={t.subscription_status} />
+                                            {!t.enabled && <div className="meta" style={{ marginTop: 2 }}>App access off</div>}
                                         </td>
-                                        {/* Status */}
-                                        <td style={{ padding: '14px 16px' }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                                <DSStatusBadge status={t.subscription_status} />
-                                                {!t.enabled && (
-                                                    <span style={{ fontSize: 11, color: '#94A3B8' }}>(disabled)</span>
-                                                )}
-                                            </div>
-                                        </td>
-                                        {/* Renewal */}
-                                        <td style={{ padding: '14px 16px' }}>
-                                            <RenewalBadge date={t.subscription_renewal} />
-                                        </td>
-                                        {/* MRR */}
-                                        <td style={{ padding: '14px 16px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#0F172A', fontWeight: 500 }}>
-                                            ${(t.billing_monthly_amount ?? t.monthly_amount).toLocaleString()}/mo
-                                        </td>
-                                        {/* Health */}
-                                        <td style={{ padding: '14px 16px' }}>
+                                        <td><DSPlanBadge plan={t.subscription_plan} /></td>
+                                        <td onClick={(e) => e.stopPropagation()}>
                                             {t.subscription_status === 'draft'
-                                                ? <span style={{ fontSize: 12, color: '#94A3B8' }}>Not activated</span>
-                                                : <HealthCheck slug={t.slug} />
-                                            }
+                                                ? <span className="meta">Not connected yet</span>
+                                                : <HealthCheck slug={t.slug} />}
                                         </td>
-                                        {/* Actions */}
-                                        <td style={{ padding: '14px 16px', textAlign: 'right' }}>
-                                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                                <ActionLink href={`/clients/${t.slug}`} icon={<Eye size={13} />} label="View" />
-                                                <ActionLink href={`/clients/${t.slug}/edit`} icon={<Pencil size={13} />} label="Edit" />
-                                            </div>
+                                        <td><DSRenewalBadge date={t.subscription_renewal} /></td>
+                                        <td className="num" style={{ textAlign: 'right', color: 'var(--text)' }}>
+                                            ${monthly(t).toLocaleString('en-US')}
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
                     </div>
-                </div>
-            )}
+                )}
+            </div>
         </>
-    );
-}
-
-function ActionLink({ href, icon, label }: { href: string; icon: React.ReactNode; label: string }) {
-    const [hover, setHover] = useState(false);
-    return (
-        <Link
-            href={href}
-            onMouseEnter={() => setHover(true)}
-            onMouseLeave={() => setHover(false)}
-            style={{
-                display: 'inline-flex', alignItems: 'center', gap: 4,
-                padding: '4px 8px', borderRadius: 6,
-                fontSize: 12, fontWeight: 500, color: '#475569',
-                textDecoration: 'none',
-                background: hover ? '#F1F5F9' : 'transparent',
-                transition: 'background 100ms ease',
-            }}
-        >
-            {icon}{label}
-        </Link>
     );
 }

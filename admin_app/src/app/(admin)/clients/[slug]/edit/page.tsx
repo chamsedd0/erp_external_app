@@ -6,7 +6,7 @@ import { ChevronLeft } from 'lucide-react';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
     const { slug } = await params;
-    return { title: `Edit ${slug} — Shadow Portal Admin` };
+    return { title: `Edit ${slug}` };
 }
 
 export default async function EditClientPage({
@@ -22,18 +22,16 @@ export default async function EditClientPage({
     if (!tenant) notFound();
 
     return (
-        <div className="page-fade" style={{ padding: 32, maxWidth: 1280, margin: '0 auto' }}>
-            <Link href={`/clients/${slug}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, color: '#64748B', textDecoration: 'none', marginBottom: 16 }}>
-                <ChevronLeft size={14} />
-                {tenant.name}
+        <div className="page page-fade" style={{ maxWidth: 1080 }}>
+            <Link href={`/clients/${slug}`} className="back-link">
+                <ChevronLeft size={16} strokeWidth={1.5} />
+                {tenant.name.trim()}
             </Link>
-            <div style={{ marginBottom: 24 }}>
-                <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, color: '#0F172A', letterSpacing: -0.4 }}>
-                    Edit {tenant.name}
+            <div className="page-head" style={{ display: 'block' }}>
+                <h1 className="page-title">
+                    Edit {tenant.name.trim()}
                 </h1>
-                <div style={{ marginTop: 4, fontSize: 14, color: '#64748B' }}>
-                    Update connection, contact, and subscription details
-                </div>
+                <div className="page-sub">Odoo connection, contact person and subscription</div>
             </div>
             <TenantForm tenant={tenant} plans={plans} />
         </div>

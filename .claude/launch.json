@@ -12,6 +12,35 @@
       "autoPort": false
     },
     {
+      "name": "Admin dashboard (Next.js)",
+      "runtimeExecutable": "cmd.exe",
+      "runtimeArgs": [
+        "/c",
+        "cd admin_app && npm run dev"
+      ],
+      "port": 3001,
+      "autoPort": false
+    },
+    {
+      "name": "Sample admin API (deck screenshots)",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "marketing/client-meeting/sample-api.mjs",
+        "4010"
+      ],
+      "port": 4010
+    },
+    {
+      "name": "Admin dashboard (sample data)",
+      "runtimeExecutable": "cmd.exe",
+      "runtimeArgs": [
+        "/c",
+        "cd admin_app && set NEXT_PUBLIC_API_URL=http://localhost:4010&& npm run dev"
+      ],
+      "port": 3001,
+      "autoPort": false
+    },
+    {
       "name": "Intro video (preview)",
       "runtimeExecutable": "node",
       "runtimeArgs": [
@@ -28,6 +57,25 @@
         "5180"
       ],
       "port": 5180
+    },
+    {
+      "name": "Sample company API (company console)",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "marketing/client-meeting/sample-company-api.mjs",
+        "4011"
+      ],
+      "port": 4011
+    },
+    {
+      "name": "Company console (sample data)",
+      "runtimeExecutable": "cmd.exe",
+      "runtimeArgs": [
+        "/c",
+        "cd company_app && set COMPANY_API_URL=http://localhost:4011&& npm run dev"
+      ],
+      "port": 3003,
+      "autoPort": false
     }
   ]
 }

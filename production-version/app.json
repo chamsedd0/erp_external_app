@@ -64,7 +64,29 @@
         }
       ],
       "expo-font",
-      "expo-localization"
+      "expo-localization",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Shadow checks your location only when you tap Check in or Check out, to confirm you are at your workplace.",
+          "locationAlwaysAndWhenInUsePermission": "Shadow checks your location only when you tap Check in or Check out, to confirm you are at your workplace.",
+          "locationAlwaysPermission": "Shadow checks your location only when you tap Check in or Check out, to confirm you are at your workplace.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Shadow uses Face ID to confirm it's you when you check in or out. Your face data never leaves your phone."
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Shadow uses Face ID to confirm it's you when you check in or out. Your face data never leaves your phone."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -12,6 +12,7 @@ import { generateQuotationHTML } from '../lib/invoiceTemplate';
 import { redisDel, redisGet, redisScan } from '../lib/redis';
 import { getAuthenticatedEmployee } from '../lib/authContext';
 import { portalAuthStore } from '../lib/portalAuthStore';
+import { attendanceDeviceStore } from '../lib/attendanceDeviceStore';
 import { getTenantBillingSnapshot } from '../lib/billing';
 import { clearModelSchemaCache, getCustomFieldReport } from '../lib/schemaCache';
 import { logAdminEvent } from '../lib/adminAuditStore';
@@ -470,6 +471,7 @@ authRouter.delete('/account', async (req, res) => {
         await pushStore.deleteRegistration(tenantId, employeeId);
         await redisDel(`shadow:t:${tenantId}:req_cache:${employeeId}`).catch(() => undefined);
         await notificationStore.deleteForEmployee(tenantId, employeeId).catch(() => undefined);
+        await attendanceDeviceStore.reset(tenantId, employeeId).catch(() => undefined);
 
         // Best-effort HR notification — deletion must succeed even if email fails.
         try {
@@ -485,7 +487,7 @@ authRouter.delete('/account', async (req, res) => {
                         from: config.resendFromEmail,
                         to: tenantConfig.hr_email,
                         subject: `Shadow account deleted — employee #${employeeId}`,
-                        html: `<p>Employee #${employeeId}${auth.name ? ` (${auth.name})` : ''} deleted their Shadow app account. All app data (sign-in credential, push token, cached requests, notification history) has been removed. Their HR record in Odoo is unaffected. They will need a new invitation to use the app again.</p>`,
+                        html: `<p>Employee #${employeeId}${auth.name ? ` (${auth.name})` : ''} deleted their Shadow app account. All app data (sign-in credential, push token, check-in phone link, cached requests, notification history) has been removed. Their HR record in Odoo is unaffected. They will need a new invitation to use the app again.</p>`,
                     }),
                 });
             }
@@ -524,6 +526,10 @@ const tenantBodySchema = z.object({
     monthly_amount: z.number().min(0).default(0),
     max_employees: z.number().int().min(0).default(0).optional(),
     billing_frequency: z.enum(['monthly', 'quarterly', 'yearly']).default('monthly'),
+
+    attendance_geofence_enabled: z.boolean().optional(),
+    attendance_default_radius_m: z.number().int().min(10).max(5000).optional(),
+    attendance_require_biometric: z.boolean().optional(),
 
     enabled: z.boolean().default(true),
     notes: z.string().optional(),

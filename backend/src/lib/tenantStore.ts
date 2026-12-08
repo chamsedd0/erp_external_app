@@ -36,6 +36,14 @@ export interface TenantConfig {
     // ── Identity ──────────────────────────────────────────────────────────────
     subscription_number?: string;   // 'SP-00001' — employee-facing login code (auto-generated)
     billing_frequency?: 'monthly' | 'quarterly' | 'yearly';
+
+    // ── Mobile check-in / check-out ───────────────────────────────────────────
+    /** Only allow punching inside the radius of the employee's work address. */
+    attendance_geofence_enabled?: boolean;
+    /** Radius used when the Odoo contact has no radius of its own (metres). */
+    attendance_default_radius_m?: number;
+    /** Require Face ID / fingerprint on a phone bound to the employee. */
+    attendance_require_biometric?: boolean;
 }
 
 /**
@@ -68,6 +76,10 @@ export function applyTenantDefaults(raw: Partial<TenantConfig>): TenantConfig {
 
         subscription_number: raw.subscription_number ?? '',
         billing_frequency: raw.billing_frequency ?? 'monthly',
+
+        attendance_geofence_enabled: raw.attendance_geofence_enabled ?? true,
+        attendance_default_radius_m: raw.attendance_default_radius_m ?? 100,
+        attendance_require_biometric: raw.attendance_require_biometric ?? true,
     };
 }
 

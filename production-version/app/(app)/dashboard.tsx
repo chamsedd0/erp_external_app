@@ -8,6 +8,7 @@ import { apiClient } from '../../api/client';
 import { useSession } from '../../providers/auth-context';
 import { t } from '../../lib/i18n';
 import { currencySymbol } from '../../lib/currency';
+import { AttendanceCard } from '../../components/AttendanceCard';
 
 export default function Dashboard() {
     const router = useRouter();
@@ -23,6 +24,7 @@ export default function Dashboard() {
     const [maintenanceCount, setMaintenanceCount] = useState(0);
 
     const [recentActivities, setRecentActivities] = useState<any[]>([]);
+    const [attendanceRefresh, setAttendanceRefresh] = useState(0);
 
     // Animation values
     const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -153,7 +155,7 @@ export default function Dashboard() {
         }
     };
 
-    const onRefresh = () => { setRefreshing(true); fetchDashboardData(); };
+    const onRefresh = () => { setRefreshing(true); setAttendanceRefresh(n => n + 1); fetchDashboardData(); };
 
     const firstName = user?.name ? user.name.split(' ')[0] : 'User';
     const currentDate = new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'short' });
@@ -213,6 +215,9 @@ export default function Dashboard() {
             </Animated.View>
 
             <View style={{ gap: 16 }}>
+                {/* Check in / out — hidden when the tenant has no Attendance app */}
+                <AttendanceCard refreshSignal={attendanceRefresh} />
+
                 {/* Pending Requests Card */}
                 <Animated.View style={{
                     opacity: card1Anim,

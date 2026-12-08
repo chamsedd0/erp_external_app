@@ -43,7 +43,7 @@ Shadow puts your company's Odoo in every employee's pocket.
 Employees send their everyday requests from their phone. Each request lands in your Odoo as a normal record, your managers approve it there as they always have, and the employee sees the answer in the app.
 
 WORKS WITH THE ODOO YOU ALREADY RUN
-• Odoo 15, 16, 17, 18 and 19
+• Odoo 15, 16, 17, 18, 19 and 20
 • No module to install on your Odoo: Shadow uses Odoo's standard API
 • Multi-company ready: each employee sees their own company's data
 

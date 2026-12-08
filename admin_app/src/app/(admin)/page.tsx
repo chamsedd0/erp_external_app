@@ -1,245 +1,190 @@
 import Link from 'next/link';
+import { Plus, ChevronRight } from 'lucide-react';
 import { api } from '@/lib/api';
-import { RenewalBadge } from '@/components/renewal-badge';
+import type { Tenant } from '@/lib/types';
+import { DSCard, DSCardHeader, DSStatCard } from '@/components/ui/primitives';
 
 export const dynamic = 'force-dynamic';
-import {
-    DSCard,
-    DSCardHeader,
-    DSCardContent,
-    DSStatCard,
-} from '@/components/ui/primitives';
-import {
-    Building2,
-    CheckCircle2,
-    AlertCircle,
-    DollarSign,
-    PauseCircle,
-    Smartphone,
-    Plus,
-    CreditCard,
-    ChevronRight,
-    RefreshCw,
-} from 'lucide-react';
+export const metadata = { title: 'Overview' };
 
-export default async function DashboardPage() {
-    const stats = await api.getPlatformStats().catch(() => null);
-    const upcoming = (stats?.upcoming_renewals ?? []).slice(0, 5);
+const RENEWAL_WINDOW_DAYS = 14;
+const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+const monthly = (t: Tenant) => t.billing_monthly_amount ?? t.monthly_amount ?? 0;
+const daysUntil = (iso: string) => Math.round((new Date(iso).getTime() - Date.now()) / 86400000);
+
+interface AttentionItem {
+    slug: string;
+    name: string;
+    reason: string;
+    action: string;
+    tone: string;
+    rank: number;
+}
+
+/** What the operator should act on today, most urgent first. */
+function buildAttention(tenants: Tenant[]): AttentionItem[] {
+    const items: AttentionItem[] = [];
+    for (const t of tenants) {
+        const base = { slug: t.slug, name: t.name.trim() };
+        const s = t.subscription_status;
+        if (s === 'overdue') {
+            const late = t.subscription_renewal ? Math.abs(daysUntil(t.subscription_renewal)) : 0;
+            items.push({ ...base, reason: `Payment ${late} days late, ${money(monthly(t))} a month`, action: 'Follow up', tone: 'var(--neg)', rank: 0 });
+        } else if (s === 'suspended') {
+            items.push({ ...base, reason: 'Employees are locked out until payment', action: 'Review', tone: 'var(--warn)', rank: 1 });
+        } else if (s === 'draft') {
+            items.push({ ...base, reason: 'Odoo details missing, cannot activate yet', action: 'Finish setup', tone: 'var(--text-3)', rank: 2 });
+        } else if (t.subscription_renewal && (s === 'active' || s === 'trial')) {
+            const d = daysUntil(t.subscription_renewal);
+            if (d < 0) {
+                const what = s === 'trial' ? `Trial ended ${-d} days ago` : `Renewal date passed ${-d} days ago, not marked paid`;
+                items.push({ ...base, reason: what, action: s === 'trial' ? 'Convert or extend' : 'Mark paid or overdue', tone: 'var(--warn)', rank: 1 });
+            } else if (d <= RENEWAL_WINDOW_DAYS) {
+                const what = s === 'trial' ? 'Trial ends' : 'Renews';
+                items.push({ ...base, reason: `${what} in ${d} ${d === 1 ? 'day' : 'days'}`, action: s === 'trial' ? 'Convert' : 'Send invoice', tone: 'var(--accent)', rank: 3 });
+            }
+        }
+        if (!t.enabled && s !== 'cancelled') {
+            items.push({ ...base, reason: 'App access is switched off for this client', action: 'Check', tone: 'var(--warn)', rank: 1 });
+        }
+    }
+    return items.sort((a, b) => a.rank - b.rank);
+}
+
+export default async function OverviewPage() {
+    const [stats, tenants] = await Promise.all([
+        api.getPlatformStats().catch(() => null),
+        api.listTenants().catch(() => [] as Tenant[]),
+    ]);
+
+    const live = tenants.filter((t) => t.subscription_status !== 'cancelled');
+    // Same rule as the backend's monthly_revenue: active and overdue clients are billed.
+    const billed = tenants.filter((t) => isBilled(t.subscription_status));
+    const unpaid = billed.filter((t) => t.subscription_status === 'overdue').length;
+    const appUsers = tenants.reduce((sum, t) => sum + (t.registered_app_users ?? 0), 0);
+    const pipeline = live.filter((t) => !isBilled(t.subscription_status)).reduce((s, t) => s + monthly(t), 0);
+    const attention = buildAttention(tenants);
+    const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
     return (
-        <div className="page-fade" style={{ padding: 32, maxWidth: 1280, margin: '0 auto' }}>
-            {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, marginBottom: 24 }}>
+        <div className="page page-fade">
+            <div className="page-head">
                 <div>
-                    <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, color: '#0F172A', letterSpacing: -0.4 }}>Dashboard</h1>
-                    <div style={{ marginTop: 4, fontSize: 14, color: '#64748B' }}>Platform overview</div>
+                    <h1 className="page-title">Overview</h1>
+                    <div className="page-sub">{today}</div>
                 </div>
-                <Link href="/clients/new" style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 6,
-                    height: 36, padding: '0 16px',
-                    background: '#0F172A', color: '#fff',
-                    fontSize: 14, fontWeight: 500,
-                    borderRadius: 8, textDecoration: 'none',
-                    whiteSpace: 'nowrap',
-                }}>
-                    <Plus size={15} />
-                    Add New Client
+                <Link href="/clients/new" className="btn btn-primary">
+                    <Plus size={16} strokeWidth={1.5} />
+                    Add client
                 </Link>
             </div>
 
-            {/* Row 1 — 4 primary stats */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 16 }}>
-                <DSStatCard
-                    label="Total Clients"
-                    value={stats?.total ?? '—'}
-                    subtitle={stats ? `${stats.trial} on trial` : undefined}
-                    icon={<Building2 size={18} />}
-                    tint="slate"
-                />
-                <DSStatCard
-                    label="Active"
-                    value={stats?.active ?? '—'}
-                    subtitle="paying customers"
-                    icon={<CheckCircle2 size={18} />}
-                    tint="emerald"
-                    valueColor="#059669"
-                />
-                <DSStatCard
-                    label="Overdue"
-                    value={stats?.overdue ?? '—'}
-                    subtitle={stats ? (stats.overdue > 0 ? 'needs attention' : 'all clear') : undefined}
-                    icon={<AlertCircle size={18} />}
-                    tint="red"
-                    valueColor={stats?.overdue ? '#DC2626' : undefined}
-                />
-                <DSStatCard
-                    label="MRR"
-                    value={stats ? `$${stats.monthly_revenue.toLocaleString()}` : '—'}
-                    icon={<DollarSign size={18} />}
-                    tint="blue"
-                />
-            </div>
-
-            {/* Row 2 — 2 secondary stats */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16, marginBottom: 24 }}>
-                <DSStatCard
-                    label="Suspended"
-                    value={stats?.suspended ?? '—'}
-                    subtitle="awaiting payment"
-                    icon={<PauseCircle size={18} />}
-                    tint="orange"
-                />
-                <DSStatCard
-                    label="Active Devices"
-                    value={stats?.total_push_tokens ?? '—'}
-                    subtitle="push tokens registered"
-                    icon={<Smartphone size={18} />}
-                    tint="purple"
-                />
-            </div>
-
-            {/* Two-column grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 16, marginBottom: 16 }}>
-                {/* Upcoming renewals */}
-                <DSCard>
-                    <DSCardHeader
-                        title="Upcoming Renewals"
-                        subtitle={upcoming.length > 0 ? `${upcoming.length} of ${stats?.upcoming_renewals?.length ?? 0} accounts` : 'Next 30 days'}
-                        action={
-                            <Link href="/billing" style={{ fontSize: 13, color: '#3B82F6', fontWeight: 500 }}>
-                                View all →
-                            </Link>
-                        }
-                    />
-                    <div style={{ borderTop: '1px solid #F1F5F9' }}>
-                        {upcoming.length > 0 ? upcoming.map((r, i) => (
-                            <Link
-                                key={r.slug}
-                                href={`/clients/${r.slug}`}
-                                className="row-hover"
-                                style={{
-                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                    padding: '12px 20px',
-                                    borderBottom: i === upcoming.length - 1 ? 'none' : '1px solid #F1F5F9',
-                                    textDecoration: 'none',
-                                }}
-                            >
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                                    <div style={{
-                                        width: 32, height: 32, borderRadius: 8,
-                                        background: '#F1F5F9', color: '#64748B',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                                    }}>
-                                        <Building2 size={15} />
-                                    </div>
-                                    <div style={{ minWidth: 0 }}>
-                                        <div style={{ fontSize: 14, fontWeight: 500, color: '#0F172A' }}>{r.name}</div>
-                                    </div>
-                                </div>
-                                <RenewalBadge date={r.renewal} />
-                            </Link>
-                        )) : (
-                            <div style={{ padding: '24px 20px', textAlign: 'center', fontSize: 14, color: '#94A3B8' }}>
-                                No renewals in the next 30 days
-                            </div>
-                        )}
-                    </div>
-                </DSCard>
-
-                {/* Quick actions */}
-                <DSCard>
-                    <DSCardHeader title="Quick Actions" />
-                    <DSCardContent>
-                        <QuickLink
-                            href="/clients/new"
-                            icon={<Plus size={16} />}
-                            title="Add a new client"
-                            desc="Spin up a new tenant + Odoo connection"
-                        />
-                        <QuickLink
-                            href="/billing"
-                            icon={<CreditCard size={16} />}
-                            title="Review billing"
-                            desc="See overdue accounts and upcoming renewals"
-                        />
-                        <QuickLink
-                            href="/clients"
-                            icon={<RefreshCw size={16} />}
-                            title="All clients"
-                            desc={`${stats?.total ?? 0} tenant${(stats?.total ?? 0) !== 1 ? 's' : ''} configured`}
-                        />
-                    </DSCardContent>
-                </DSCard>
-            </div>
-
-            {/* Overdue alert */}
-            {stats && stats.overdue > 0 && (
-                <DSCard style={{ borderColor: '#FECACA', background: '#FEF7F7' }}>
-                    <div style={{ padding: 20, display: 'flex', alignItems: 'flex-start', gap: 14 }}>
-                        <div style={{
-                            width: 36, height: 36, borderRadius: 8,
-                            background: '#FEE2E2', color: '#DC2626',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                        }}>
-                            <AlertCircle size={18} />
-                        </div>
-                        <div style={{ flex: 1 }}>
-                            <div style={{ fontSize: 14, fontWeight: 600, color: '#7F1D1D' }}>
-                                {stats.overdue} {stats.overdue === 1 ? 'account is' : 'accounts are'} overdue
-                            </div>
-                            <div style={{ fontSize: 13, color: '#991B1B', marginTop: 2 }}>
-                                Review in Billing to suspend or follow up.
-                            </div>
-                        </div>
-                        <Link href="/billing" style={{
-                            display: 'inline-flex', alignItems: 'center', gap: 6,
-                            height: 32, padding: '0 12px',
-                            background: '#fff', border: '1px solid #FCA5A5',
-                            color: '#991B1B', borderRadius: 8,
-                            fontSize: 13, fontWeight: 500, textDecoration: 'none',
-                        }}>
-                            Open Billing →
-                        </Link>
-                    </div>
-                </DSCard>
+            {!stats && (
+                <div style={{ marginBottom: 16, padding: '12px 16px', borderRadius: 'var(--r-control)', background: 'var(--warn-soft)', border: '1px solid var(--warn-line)', color: 'var(--warn)', fontSize: 13 }}>
+                    The Shadow server did not answer, so these figures may be incomplete. Check the API address and admin secret.
+                </div>
             )}
+
+            <div className="grid-stats" style={{ marginBottom: 16 }}>
+                <DSStatCard label="Monthly revenue" value={stats ? money(stats.monthly_revenue) : '—'} subtitle={`from ${billed.length} billed ${billed.length === 1 ? 'client' : 'clients'}${unpaid > 0 ? `, ${unpaid} unpaid` : ''}`} />
+                <DSStatCard label="Clients" value={live.length} subtitle={stats ? `${stats.trial} on trial, ${stats.overdue} overdue` : undefined} />
+                <DSStatCard label="Employees on the app" value={appUsers.toLocaleString('en-US')} subtitle="registered across all clients" />
+                <DSStatCard label="Phones connected" value={stats?.total_push_tokens ?? '—'} subtitle="receiving push notifications" />
+            </div>
+
+            <div className="grid-main">
+                <RevenueByClient tenants={live} pipeline={pipeline} />
+                <AttentionCard items={attention} />
+            </div>
         </div>
     );
 }
 
-function QuickLink({
-    href,
-    icon,
-    title,
-    desc,
-}: {
-    href: string;
-    icon: React.ReactNode;
-    title: string;
-    desc: string;
-}) {
+function isBilled(status: string): boolean {
+    return status === 'active' || status === 'overdue';
+}
+
+function RevenueByClient({ tenants, pipeline }: { tenants: Tenant[]; pipeline: number }) {
+    const rows = [...tenants].sort((a, b) => monthly(b) - monthly(a)).slice(0, 8);
+    const max = Math.max(1, ...rows.map(monthly));
+
     return (
-        <Link
-            href={href}
-            className="row-hover"
-            style={{
-                display: 'flex', alignItems: 'center', gap: 12,
-                padding: 12, borderRadius: 8, textDecoration: 'none',
-                marginBottom: 2,
-            }}
-        >
-            <div style={{
-                width: 32, height: 32, borderRadius: 8,
-                background: '#F1F5F9', color: '#475569',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-            }}>
-                {icon}
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 500, color: '#0F172A' }}>{title}</div>
-                <div style={{ fontSize: 12, color: '#64748B', marginTop: 1 }}>{desc}</div>
-            </div>
-            <ChevronRight size={14} color="#94A3B8" />
-        </Link>
+        <DSCard>
+            <DSCardHeader
+                title="Revenue by client"
+                subtitle={pipeline > 0 ? `${money(pipeline)} a month more once trials and setups convert` : 'Monthly amount per client'}
+                action={<Link href="/billing" className="link" style={{ fontSize: 13 }}>Billing</Link>}
+            />
+            {rows.length === 0 ? (
+                <EmptyLine text="No clients yet. Add the first one to start billing." />
+            ) : (
+                <div style={{ padding: '4px 20px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {rows.map((t) => {
+                        const billed = isBilled(t.subscription_status);
+                        const late = t.subscription_status === 'overdue';
+                        return (
+                            <Link key={t.slug} href={`/clients/${t.slug}`} className="rev-row">
+                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13 }}>
+                                    <span style={{ color: 'var(--text)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name.trim()}</span>
+                                    <span className="num" style={{ fontWeight: 500, color: billed ? 'var(--text)' : 'var(--text-3)' }}>{money(monthly(t))}</span>
+                                </div>
+                                <div style={{ height: 8, marginTop: 8, borderRadius: 4, background: 'var(--raised)', overflow: 'hidden' }}>
+                                    <div style={{ width: `${Math.max(2, (monthly(t) / max) * 100)}%`, height: '100%', borderRadius: 4, background: late ? 'var(--neg)' : billed ? 'var(--accent)' : 'var(--line-strong)' }} />
+                                </div>
+                            </Link>
+                        );
+                    })}
+                    <div style={{ display: 'flex', gap: 16, marginTop: 4 }} className="meta">
+                        <Legend color="var(--accent)" label="Billed" />
+                        <Legend color="var(--neg)" label="Billed, payment late" />
+                        <Legend color="var(--line-strong)" label="Not billed yet (trial, setup)" />
+                    </div>
+                </div>
+            )}
+        </DSCard>
     );
 }
+
+function AttentionCard({ items }: { items: AttentionItem[] }) {
+    return (
+        <DSCard>
+            <DSCardHeader
+                title="Needs attention"
+                subtitle={items.length ? `${items.length} ${items.length === 1 ? 'thing' : 'things'} to act on` : 'Nothing waiting on you'}
+            />
+            {items.length === 0 ? (
+                <EmptyLine text={`No unpaid invoices, no unfinished setups and no renewals in the next ${RENEWAL_WINDOW_DAYS} days.`} />
+            ) : (
+                <div style={{ borderTop: '1px solid var(--line-soft)' }}>
+                    {items.map((it, i) => (
+                        <Link key={`${it.slug}-${i}`} href={`/clients/${it.slug}`} className="row-hover attention-row">
+                            <span className="oct" style={{ color: it.tone, marginTop: 5 }} />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)' }}>{it.name}</div>
+                                <div style={{ fontSize: 13, color: 'var(--text-2)', marginTop: 2 }}>{it.reason}</div>
+                            </div>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, color: 'var(--accent-ink)', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                                {it.action}
+                                <ChevronRight size={16} strokeWidth={1.5} />
+                            </span>
+                        </Link>
+                    ))}
+                </div>
+            )}
+        </DSCard>
+    );
+}
+
+function Legend({ color, label }: { color: string; label: string }) {
+    return (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ width: 12, height: 8, borderRadius: 2, background: color }} />
+            {label}
+        </span>
+    );
+}
+
+function EmptyLine({ text }: { text: string }) {
+    return <div style={{ padding: '24px 20px 28px', fontSize: 14, color: 'var(--text-3)' }}>{text}</div>;
+}
+

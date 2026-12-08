@@ -147,13 +147,21 @@ describe('GET /attendance/overtime', () => {
 
 // ─── POST /attendance/correction ─────────────────────────────────────────────
 
-describe('POST /attendance/correction', () => {
-    const VALID_BODY = {
-        employee_id: 42,
-        check_in: '2026-04-20T08:00:00.000Z',
-        check_out: '2026-04-20T17:00:00.000Z',
-        reason: 'Forgot to clock in',
-    };
+const CORRECTION_BODY = {
+    employee_id: 42,
+    check_in: '2026-04-20T08:00:00.000Z',
+    check_out: '2026-04-20T17:00:00.000Z',
+    reason: 'Forgot to clock in',
+};
+
+describe('POST /attendance/correction — check-in rules off (direct write)', () => {
+    const VALID_BODY = CORRECTION_BODY;
+
+    beforeEach(() => {
+        mockTenantStore.getTenant.mockResolvedValue({
+            ...SAMPLE_TENANT, attendance_geofence_enabled: false, attendance_require_biometric: false,
+        } as any);
+    });
 
     it('creates an attendance record and returns success', async () => {
         mockClient.createRecord.mockResolvedValueOnce(55);
@@ -263,6 +271,72 @@ describe('POST /attendance/correction', () => {
         expect(mockClient.uploadAttachments).toHaveBeenCalledWith(
             1, expect.any(Array), 'hr.attendance', 55, expect.any(Object)
         );
+    });
+});
+
+describe('POST /attendance/correction — check-in rules on (sent to HR)', () => {
+    function employeeWith(fields: Record<string, any>) {
+        mockClient.searchRead.mockImplementation(async (_uid: number, model: string, domain: any[], f: string[] = []) => {
+            if (model === 'hr.employee' && f.includes('company_id')) return [{ id: 42, company_id: [1, 'Test Co'] }];
+            if (model === 'hr.employee' && domain?.[0]?.[2] === 42) return [{ id: 42, name: 'Alice', ...fields }];
+            if (model === 'hr.employee' && domain?.[0]?.[2] === 7) return [{ id: 7, user_id: [70, 'Manager'] }];
+            return [];
+        });
+    }
+
+    it('does not write hr.attendance and schedules a To-Do for the attendance manager', async () => {
+        employeeWith({ attendance_manager_id: [5, 'HR Officer'], parent_id: false });
+        const res = await request(app).post('/attendance/correction').set('Authorization', authHeader())
+            .send({ ...CORRECTION_BODY, timezone: 'Africa/Casablanca' });
+
+        expect(res.status).toBe(200);
+        expect(res.body.status).toBe('submitted_for_review');
+        expect(res.body.delivered).toEqual(expect.arrayContaining(['odoo_activity', 'odoo_note']));
+        expect(mockClient.createRecord).not.toHaveBeenCalledWith(expect.anything(), 'hr.attendance', expect.anything(), expect.anything());
+        expect(mockClient.writeRecord).not.toHaveBeenCalled();
+
+        const activity = mockClient.callMethod.mock.calls.find((c: any[]) => c[2] === 'activity_schedule');
+        expect(activity[1]).toBe('hr.employee');
+        expect(activity[3]).toEqual([42]);
+        expect(activity[4]).toMatchObject({ user_id: 5, act_type_xmlid: 'mail.mail_activity_data_todo' });
+        expect(activity[4].note).toContain('Forgot to clock in');
+        expect(activity[4].note).toContain('Africa/Casablanca');
+    });
+
+    it("falls back to the manager's user when there is no attendance manager", async () => {
+        employeeWith({ parent_id: [7, 'Boss'] });
+        await request(app).post('/attendance/correction').set('Authorization', authHeader()).send(CORRECTION_BODY);
+        const activity = mockClient.callMethod.mock.calls.find((c: any[]) => c[2] === 'activity_schedule');
+        expect(activity[4].user_id).toBe(70);
+    });
+
+    it('still succeeds with only the chatter note when nobody can be assigned', async () => {
+        employeeWith({});
+        const res = await request(app).post('/attendance/correction').set('Authorization', authHeader()).send(CORRECTION_BODY);
+        expect(res.status).toBe(200);
+        expect(res.body.delivered).toEqual(['odoo_note']);
+    });
+
+    it('attaches files to the employee record, not an attendance', async () => {
+        employeeWith({});
+        await request(app).post('/attendance/correction').set('Authorization', authHeader())
+            .send({ ...CORRECTION_BODY, attachments: [{ name: 'photo.jpg', data: 'base64==', mimetype: 'image/jpeg' }] });
+        expect(mockClient.uploadAttachments).toHaveBeenCalledWith(1, expect.any(Array), 'hr.employee', 42, expect.any(Object));
+    });
+
+    it('fails when HR could not be reached by any channel', async () => {
+        employeeWith({});
+        mockClient.callMethod.mockRejectedValue(new Error('no chatter'));
+        const res = await request(app).post('/attendance/correction').set('Authorization', authHeader()).send(CORRECTION_BODY);
+        expect(res.status).toBe(502);
+        expect(mockClient.createRecord).not.toHaveBeenCalled();
+    });
+
+    it('applies when only one of the two rules is on', async () => {
+        employeeWith({});
+        mockTenantStore.getTenant.mockResolvedValue({ ...SAMPLE_TENANT, attendance_geofence_enabled: false } as any);
+        const res = await request(app).post('/attendance/correction').set('Authorization', authHeader()).send(CORRECTION_BODY);
+        expect(res.body.status).toBe('submitted_for_review');
     });
 });
 
