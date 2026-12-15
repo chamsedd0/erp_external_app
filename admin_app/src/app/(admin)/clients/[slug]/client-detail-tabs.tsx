@@ -922,7 +922,7 @@ function CertificationTab({ slug }: { slug: string }) {
                                 <DetailRow label="Finished" value={<span style={{ fontSize: 13, color: 'var(--text-2)' }}>{latest.finished_at ? new Date(latest.finished_at).toLocaleString('en-US') : 'Running'}</span>} />
                                 <DetailRow label="Employees tested" value={<span style={{ fontSize: 13, color: 'var(--text)' }}>{latest.employees.length}</span>} last />
                             </div>
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
+                            <div data-keep-cols style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
                                 {([
                                     ['Pass', latest.summary.passed, 'var(--pos)'],
                                     ['Warn', latest.summary.warnings, 'var(--warn)'],

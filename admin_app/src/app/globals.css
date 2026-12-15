@@ -242,6 +242,100 @@ input, textarea, select { font-family: inherit; }
   .sidebar-add, .side-link { justify-content: center; padding: 0; }
 }
 
+/* ── Shell and phone layout ────────────────────────────────────────────────── */
+.shell { display: flex; height: 100%; }
+.shell-main { flex: 1; min-width: 0; overflow-y: auto; }
+.topbar, .sidebar-scrim { display: none; }
+
+@media (max-width: 760px) {
+  .shell { flex-direction: column; }
+
+  /* Top bar with the menu button replaces the side strip */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 56px;
+    flex-shrink: 0;
+    padding: 0 6px 0 16px;
+    position: relative;
+    z-index: 40;
+    background: var(--side-bg);
+    color: var(--side-text-1);
+    border-bottom: 1px solid var(--side-line);
+  }
+  .topbar-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .topbar-menu {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: var(--r-control);
+    background: transparent;
+    color: var(--side-text-1);
+    cursor: pointer;
+  }
+  .topbar-menu:active { background: var(--side-raised); }
+
+  /* The menu slides in from the left, under the top bar */
+  .sidebar {
+    position: fixed;
+    top: 56px;
+    bottom: 0;
+    left: 0;
+    width: min(300px, 86vw);
+    height: auto;
+    z-index: 35;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform var(--t-menu) var(--ease), visibility 0s linear var(--t-menu);
+  }
+  .sidebar[data-open] {
+    transform: none;
+    visibility: visible;
+    transition: transform var(--t-menu) var(--ease), visibility 0s;
+  }
+  .sidebar-brand { display: none; }
+  .sidebar-add, .side-link { justify-content: flex-start; padding: 0 12px; gap: 10px; font-size: 15px; }
+  .side-link span { font-size: 15px; }
+  .side-link { height: 44px; }
+  .sidebar-add { height: 44px; margin-top: 12px; gap: 8px; }
+  .sidebar-who { font-size: 12px; gap: 8px; }
+  .sidebar-scrim {
+    display: block;
+    position: fixed;
+    inset: 56px 0 0 0;
+    z-index: 34;
+    background: rgba(11, 13, 23, 0.45);
+    animation: overlayIn var(--t-menu) var(--ease);
+  }
+
+  /* Wide tables scroll sideways inside their card instead of being cut off */
+  .table-card, .shell-main :has(> table) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .shell-main table { min-width: 560px; }
+
+  /* Bigger tap targets */
+  .btn { height: 40px; }
+  .btn-sm { height: 36px; }
+}
+
+@media (max-width: 640px) {
+  /* Side-by-side fields and panels stack */
+  .shell-main [style*="grid-template-columns"]:not([data-keep-cols]) { grid-template-columns: minmax(0, 1fr) !important; }
+  .shell-main [style*="grid-template-columns"]:not([data-keep-cols]) > [style*="grid-column"] { grid-column: auto !important; }
+  .grid-stats { gap: 12px; }
+}
+
 /* ── Buttons as links ──────────────────────────────────────────────────────── */
 .btn {
   display: inline-flex;

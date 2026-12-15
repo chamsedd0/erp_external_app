@@ -1,9 +1,10 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
-import { Gauge, Building2, ReceiptText, LogOut, Plus, MessageSquareText } from 'lucide-react';
+import { Gauge, Building2, ReceiptText, LogOut, Plus, MessageSquareText, Menu, X } from 'lucide-react';
 
 const NAV_ITEMS = [
     { href: '/',        label: 'Overview',        icon: Gauge },
@@ -30,9 +31,15 @@ function isActive(pathname: string, href: string) {
 
 export function Sidebar() {
     const pathname = usePathname();
+    const [open, setOpen] = useState(false);
+    const close = () => setOpen(false);
+    useCloseOnEscape(open, close);
 
     return (
-        <aside className="sidebar">
+        <>
+        <MobileBar open={open} onToggle={() => setOpen(o => !o)} />
+        {open && <div className="sidebar-scrim" onClick={close} aria-hidden="true" />}
+        <aside id="main-menu" className="sidebar" data-open={open || undefined}>
             <div className="sidebar-brand">
                 <ShadowMark />
                 <div style={{ minWidth: 0 }}>
@@ -41,7 +48,7 @@ export function Sidebar() {
                 </div>
             </div>
 
-            <Link href="/clients/new" className="sidebar-add">
+            <Link href="/clients/new" onClick={close} className="sidebar-add">
                 <Plus size={16} strokeWidth={1.5} />
                 Add client
             </Link>
@@ -53,6 +60,7 @@ export function Sidebar() {
                         <Link
                             key={href}
                             href={href}
+                            onClick={close}
                             className="side-link"
                             data-active={active || undefined}
                             aria-current={active ? 'page' : undefined}
@@ -79,5 +87,29 @@ export function Sidebar() {
                 </button>
             </div>
         </aside>
+        </>
     );
+}
+
+/** Phone-size top bar: the brand and a button that slides the menu in. */
+function MobileBar({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+    return (
+        <header className="topbar">
+            <ShadowMark />
+            <div className="topbar-title">Shadow</div>
+            <button type="button" className="topbar-menu" data-menu-toggle aria-controls="main-menu" aria-expanded={open}
+                aria-label={open ? 'Close menu' : 'Open menu'} onClick={onToggle}>
+                {open ? <X size={22} strokeWidth={1.75} /> : <Menu size={22} strokeWidth={1.75} />}
+            </button>
+        </header>
+    );
+}
+
+function useCloseOnEscape(open: boolean, close: () => void) {
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [open, close]);
 }

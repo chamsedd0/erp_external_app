@@ -2,9 +2,9 @@ import { Sidebar } from '@/components/nav';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     return (
-        <div style={{ display: 'flex', height: '100%' }}>
+        <div className="shell">
             <Sidebar />
-            <main style={{ flex: 1, overflowY: 'auto' }}>
+            <main className="shell-main">
                 {children}
             </main>
         </div>
