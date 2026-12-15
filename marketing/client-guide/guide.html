@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shadow — Owner's guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+@page { size: A4 landscape; margin: 0; }
+:root {
+  --ink: #0B0D17; --text: #1F2533; --muted: #5B6478; --line: #E3E7EE; --bg: #F4F6F9;
+  --you: #2563EB; --you-soft: #EAF0FD; --co: #B45309; --co-soft: #FDF3E3; --emp: #15803D; --emp-soft: #E8F5EC;
+  --odoo: #714B67; --odoo-soft: #F3ECF1;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: 'IBM Plex Sans', 'Segoe UI', sans-serif; color: var(--text); font-size: 11.5pt; line-height: 1.45; background: #fff; }
+.page { width: 297mm; height: 210mm; padding: 13mm 16mm 12mm; position: relative; overflow: hidden; page-break-after: always; display: flex; flex-direction: column; }
+.page:last-child { page-break-after: auto; }
+.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7mm; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 9pt; font-weight: 600; padding: 4px 10px 4px 8px; border-radius: 99px; }
+.chip svg { width: 14px; height: 14px; }
+.chip.you { background: var(--you-soft); color: var(--you); }
+.chip.co { background: var(--co-soft); color: var(--co); }
+.chip.emp { background: var(--emp-soft); color: var(--emp); }
+.chip.all { background: var(--bg); color: var(--muted); }
+.pnum { font-size: 9pt; color: var(--muted); font-family: 'IBM Plex Mono', monospace; }
+h1 { font-size: 26pt; line-height: 1.1; font-weight: 700; color: var(--ink); letter-spacing: -.5px; }
+h2 { font-size: 13pt; font-weight: 600; color: var(--ink); margin-bottom: 3mm; }
+.lead { font-size: 12.5pt; color: var(--muted); margin-top: 2.5mm; max-width: 200mm; }
+.body { flex: 1; display: flex; gap: 9mm; margin-top: 7mm; min-height: 0; }
+svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.foot { position: absolute; bottom: 7mm; left: 16mm; right: 16mm; display: flex; justify-content: space-between; font-size: 8.5pt; color: #9AA2B1; }
+.shot { position: relative; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(11,13,23,.08), 0 8px 24px rgba(11,13,23,.10); border: 1px solid var(--line); align-self: flex-start; }
+.shot img { display: block; width: 100%; }
+.pin { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 13pt; display: grid; place-items: center; box-shadow: 0 0 0 4px rgba(255,255,255,.9), 0 3px 10px rgba(0,0,0,.3); }
+.you .pin { background: var(--you); } .co .pin { background: var(--co); }
+.legend { display: flex; flex-direction: column; gap: 4.5mm; }
+.legend .row { display: flex; gap: 10px; align-items: flex-start; }
+.legend .n { width: 26px; height: 26px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 11pt; display: grid; place-items: center; flex: none; margin-top: 1px; }
+.you .legend .n { background: var(--you); } .co .legend .n { background: var(--co); }
+.legend b { display: block; color: var(--ink); font-weight: 600; }
+.legend span { color: var(--muted); font-size: 10.5pt; }
+.flow { display: flex; align-items: stretch; }
+.step { flex: 1; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 5mm 4.5mm; }
+.ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 3.5mm; }
+.ic svg { width: 24px; height: 24px; }
+.step .k { font-family: 'IBM Plex Mono', monospace; font-size: 8.5pt; color: var(--muted); }
+.step b { display: block; color: var(--ink); font-size: 12pt; margin: 1mm 0 1.5mm; line-height: 1.25; }
+.step p { font-size: 10pt; color: var(--muted); line-height: 1.4; }
+.arrow { width: 9mm; display: grid; place-items: center; color: #B6BDCA; flex: none; }
+.bg-you { background: var(--you-soft); color: var(--you); } .bg-co { background: var(--co-soft); color: var(--co); }
+.bg-emp { background: var(--emp-soft); color: var(--emp); }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 5mm; }
+.soft { background: var(--bg); border: none; }
+.tick { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 2.6mm; font-size: 10.5pt; }
+.tick svg { width: 18px; height: 18px; margin-top: 2px; color: var(--you); }
+.fill { border-bottom: 1.5px solid #B6BDCA; height: 9mm; }
+.lbl { margin-top: 4mm; font-size: 9.5pt; color: var(--muted); }
+.role { display: flex; gap: 12px; align-items: flex-start; }
+.role .ic { margin: 0; flex: none; }
+.phone { width: 40mm; height: 72mm; margin: 0 auto; border: 3px solid var(--ink); border-radius: 22px; padding: 5mm 3.5mm; display: flex; flex-direction: column; justify-content: center; gap: 2.5mm; background: #fff; text-align: left; }
+.ph { flex: 1; text-align: center; }
+.ph .cap { margin-top: 4mm; } .ph .cap b { color: var(--ink); } .ph .cap div { font-size: 10pt; color: var(--muted); }
+.track { flex: 1; text-align: center; } .track .ic { border-radius: 50%; margin: 0 auto; width: 42px; height: 42px; }
+.track b { display: block; color: var(--ink); font-size: 10.5pt; margin-top: 2mm; } .track div.w { font-size: 9pt; }
+.line { flex: .5; height: 2px; background: #D3D8E1; margin-bottom: 9mm; }
+.ref b { display: block; color: var(--ink); margin-top: 2mm; } .ref div.w { font-size: 10pt; color: var(--muted); }
+.hl { background: var(--co-soft); padding: 1px 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+    <symbol id="building" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="1"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/></symbol>
+    <symbol id="phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+    <symbol id="db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/></symbol>
+    <symbol id="userplus" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M19 8v6M22 11h-6"/></symbol>
+    <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 3.1a4 4 0 0 1 0 7.8M21 21v-2a4 4 0 0 0-3-3.9"/></symbol>
+    <symbol id="key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol>
+    <symbol id="mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+    <symbol id="test" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 14l2 2 4-4"/></symbol>
+    <symbol id="msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="tag" viewBox="0 0 24 24"><path d="M12 2H2v10l9.3 9.3a1 1 0 0 0 1.4 0l8.6-8.6a1 1 0 0 0 0-1.4z"/><circle cx="7" cy="7" r="1.5"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="tool" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+    <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="power" viewBox="0 0 24 24"><path d="M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10"/></symbol>
+    <symbol id="cash" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></symbol>
+  </defs>
+</svg>
+
+<section class="page" style="background:var(--ink);color:#EEF0F5;padding:20mm 22mm">
+  <div style="display:flex;align-items:center;gap:12px">
+    <div style="width:40px;height:40px;border-radius:10px;background:var(--you);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M6 20V10a6 6 0 0 1 12 0v10"/></svg></div>
+    <div><div style="font-weight:600;font-size:13pt">Shadow</div><div style="color:#8C93A6;font-size:9.5pt">by Octagon9</div></div>
+  </div>
+  <div style="margin-top:30mm">
+    <div style="color:#8FB1F7;font-weight:600;font-size:11pt;margin-bottom:4mm">Owner's guide</div>
+    <div style="font-size:44pt;font-weight:700;line-height:1.02;letter-spacing:-1.5px">Run Shadow without<br>touching any code.</div>
+    <div style="font-size:14pt;color:#A9B0C2;margin-top:6mm;max-width:170mm">How to sign in, add a new client company, hand them the keys, and what their HR and employees see.</div>
+  </div>
+  <div style="position:absolute;left:22mm;right:22mm;bottom:20mm;display:flex;gap:6mm">
+    <div style="flex:1;border-top:3px solid var(--you);padding-top:4mm"><b style="color:#fff">You</b><div style="color:#8C93A6;font-size:10pt">Blue pages: your console</div></div>
+    <div style="flex:1;border-top:3px solid #E39A3B;padding-top:4mm"><b style="color:#fff">Client companies</b><div style="color:#8C93A6;font-size:10pt">Amber pages: their console</div></div>
+    <div style="flex:1;border-top:3px solid #3FB36B;padding-top:4mm"><b style="color:#fff">Employees</b><div style="color:#8C93A6;font-size:10pt">Green pages: the phone app</div></div>
+  </div>
+</section>
+
+<section class="page">
+  <div class="top"><span class="chip all">The big picture</span><span class="pnum">02</span></div>
+  <h1>Three screens, one system.</h1>
+  <p class="lead">Each client company keeps its own Odoo. Shadow is the friendly front door: you run it, their HR manages their people, and employees use their phone.</p>
+  <div style="flex:1;display:flex;align-items:center;margin-top:4mm">
+    <svg viewBox="0 0 1000 330" width="100%" style="font-family:'IBM Plex Sans',sans-serif">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9AA2B1"/></marker><marker id="ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#B45309"/></marker></defs>
+      <rect x="10" y="95" width="200" height="140" rx="18" fill="#EAF0FD"/><use href="#monitor" x="88" y="113" width="44" height="44" stroke="#2563EB" fill="none" stroke-width="1.8"/><text x="110" y="190" text-anchor="middle" font-size="19" font-weight="700" fill="#0B0D17">Your console</text><text x="110" y="214" text-anchor="middle" font-size="14" fill="#2563EB">You, the owner</text>
+      <rect x="270" y="95" width="200" height="140" rx="18" fill="#FDF3E3"/><use href="#building" x="348" y="113" width="44" height="44" stroke="#B45309" fill="none" stroke-width="1.8"/><text x="370" y="190" text-anchor="middle" font-size="19" font-weight="700" fill="#0B0D17">Company console</text><text x="370" y="214" text-anchor="middle" font-size="14" fill="#B45309">Each client's HR</text>
+      <rect x="530" y="95" width="200" height="140" rx="18" fill="#E8F5EC"/><use href="#phone" x="608" y="113" width="44" height="44" stroke="#15803D" fill="none" stroke-width="1.8"/><text x="630" y="190" text-anchor="middle" font-size="19" font-weight="700" fill="#0B0D17">Shadow app</text><text x="630" y="214" text-anchor="middle" font-size="14" fill="#15803D">Their employees</text>
+      <rect x="790" y="95" width="200" height="140" rx="18" fill="#F3ECF1"/><use href="#db" x="868" y="113" width="44" height="44" stroke="#714B67" fill="none" stroke-width="1.8"/><text x="890" y="190" text-anchor="middle" font-size="19" font-weight="700" fill="#0B0D17">Their Odoo</text><text x="890" y="214" text-anchor="middle" font-size="14" fill="#714B67">Managers approve here</text>
+      <line x1="214" y1="165" x2="264" y2="165" stroke="#9AA2B1" stroke-width="2.5" marker-end="url(#ah)"/>
+      <line x1="474" y1="165" x2="524" y2="165" stroke="#9AA2B1" stroke-width="2.5" marker-end="url(#ah)"/>
+      <line x1="734" y1="150" x2="784" y2="150" stroke="#9AA2B1" stroke-width="2.5" marker-end="url(#ah)"/>
+      <line x1="786" y1="182" x2="736" y2="182" stroke="#9AA2B1" stroke-width="2.5" marker-end="url(#ah)"/>
+      <text text-anchor="middle" font-size="14" fill="#5B6478"><tspan x="240" y="58">You add the company</tspan><tspan x="240" dy="18">and its owner</tspan></text>
+      <line x1="240" y1="84" x2="240" y2="150" stroke="#D3D8E1" stroke-dasharray="3 4"/>
+      <text text-anchor="middle" font-size="14" fill="#5B6478"><tspan x="500" y="58">HR invites</tspan><tspan x="500" dy="18">their staff</tspan></text>
+      <line x1="500" y1="84" x2="500" y2="150" stroke="#D3D8E1" stroke-dasharray="3 4"/>
+      <text text-anchor="middle" font-size="14" fill="#5B6478"><tspan x="760" y="275">Requests go in,</tspan><tspan x="760" dy="18">approvals come back</tspan></text>
+      <line x1="760" y1="190" x2="760" y2="258" stroke="#D3D8E1" stroke-dasharray="3 4"/>
+      <path d="M370 240 C370 300, 110 300, 110 242" fill="none" stroke="#B45309" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ahc)"/>
+      <text x="240" y="320" text-anchor="middle" font-size="14" fill="#B45309">Companies send you change requests</text>
+    </svg>
+  </div>
+  <div class="foot"><span>Shadow · Owner's guide</span><span>Nothing changes in Odoo: managers keep approving there.</span></div>
+</section>
+
+<section class="page">
+  <div class="top"><span class="chip you"><svg class="i"><use href="#lock"/></svg>Keep this page private</span><span class="pnum">03</span></div>
+  <h1>Your sign-in details</h1>
+  <p class="lead">Fill these in by hand. Don't send this page by email or chat.</p>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:5mm;margin-top:8mm">
+    <div class="card" style="border-left:4px solid var(--you)"><div style="display:flex;gap:10px;align-items:center;color:var(--you)"><svg class="i"><use href="#monitor"/></svg><b style="color:var(--ink)">Your console</b></div><div class="lbl">Address</div><div class="fill"></div><div class="lbl">Password</div><div class="fill"></div></div>
+    <div class="card" style="border-left:4px solid var(--co)"><div style="display:flex;gap:10px;align-items:center;color:var(--co)"><svg class="i"><use href="#building"/></svg><b style="color:var(--ink)">Company console (for your clients)</b></div><div class="lbl">Address</div><div class="fill"></div><div class="lbl">No password: they get a 6-digit code by email</div></div>
+    <div class="card" style="border-left:4px solid var(--emp)"><div style="display:flex;gap:10px;align-items:center;color:var(--emp)"><svg class="i"><use href="#phone"/></svg><b style="color:var(--ink)">Demo company (for testing the app)</b></div><div class="lbl">Company code</div><div class="fill"></div><div class="lbl">Employee ID and PIN</div><div class="fill"></div></div>
+    <div class="card" style="border-left:4px solid #9AA2B1"><div style="display:flex;gap:10px;align-items:center;color:var(--muted)"><svg class="i"><use href="#tool"/></svg><b style="color:var(--ink)">Technical help</b></div><div class="lbl">Name</div><div class="fill"></div><div class="lbl">Phone or email</div><div class="fill"></div></div>
+  </div>
+</section>
+
+<section class="page you">
+  <div class="top"><span class="chip you"><svg class="i"><use href="#monitor"/></svg>Your console</span><span class="pnum">04</span></div>
+  <h1>Open it, type your password, done.</h1>
+  <p class="lead">The first screen tells you how the business is doing and what needs you today.</p>
+  <div class="body">
+    <div class="shot" style="flex:0 0 180mm"><img src="../client-meeting/screens/01-overview.png" alt="">
+      <div class="pin" style="left:4%;top:21%">1</div><div class="pin" style="left:27%;top:20%">2</div><div class="pin" style="left:74%;top:31%">3</div><div class="pin" style="left:94%;top:7.5%">4</div></div>
+    <div class="legend" style="flex:1;padding-top:2mm">
+      <div class="row"><div class="n">1</div><div><b>The menu</b><span>Overview, Clients, Requests, Billing &amp; plans.</span></div></div>
+      <div class="row"><div class="n">2</div><div><b>Money and usage</b><span>Monthly revenue, companies, people on the app.</span></div></div>
+      <div class="row"><div class="n">3</div><div><b>Needs attention</b><span>Your to-do list: late payments, unfinished setups, renewals. Click a line to open it.</span></div></div>
+      <div class="row"><div class="n">4</div><div><b>Add client</b><span>Starts a new company (next page).</span></div></div>
+    </div>
+  </div>
+  <div class="foot"><span>Nothing is suspended automatically. Check Needs attention every few days.</span><span></span></div>
+</section>
+
+<section class="page you">
+  <div class="top"><span class="chip you"><svg class="i"><use href="#building"/></svg>Adding a company</span><span class="pnum">05</span></div>
+  <h1>A new client in five steps.</h1>
+  <p class="lead">About 15 minutes once you have their Odoo details.</p>
+  <div class="flow" style="margin-top:9mm">
+    <div class="step"><div class="ic bg-you"><svg class="i"><use href="#msg"/></svg></div><div class="k">STEP 1</div><b>Ask them for the details</b><p>The list below. Their Odoo admin makes a user for Shadow.</p></div>
+    <div class="arrow"><svg class="i"><use href="#arrow"/></svg></div>
+    <div class="step"><div class="ic bg-you"><svg class="i"><use href="#userplus"/></svg></div><div class="k">STEP 2</div><b>Click Add client</b><p>Fill in the form and save.</p></div>
+    <div class="arrow"><svg class="i"><use href="#arrow"/></svg></div>
+    <div class="step"><div class="ic bg-you"><svg class="i"><use href="#test"/></svg></div><div class="k">STEP 3</div><b>Run the Go-live test</b><p>It checks every part of their Odoo and says what's missing.</p></div>
+    <div class="arrow"><svg class="i"><use href="#arrow"/></svg></div>
+    <div class="step"><div class="ic bg-you"><svg class="i"><use href="#power"/></svg></div><div class="k">STEP 4</div><b>Click Activate</b><p>Status turns Active and billing starts.</p></div>
+    <div class="arrow"><svg class="i"><use href="#arrow"/></svg></div>
+    <div class="step" style="border-color:#F1D9A8"><div class="ic bg-co"><svg class="i"><use href="#key"/></svg></div><div class="k">STEP 5</div><b>Hand over the keys</b><p>Add their owner to the company console (page 08).</p></div>
+  </div>
+  <div class="card soft" style="margin-top:8mm;display:flex;gap:10mm">
+    <div style="flex:0 0 52mm"><h2 style="margin:0">What to ask the company for</h2><p style="color:var(--muted);font-size:10pt;margin-top:2mm">Send this list before the setup call.</p></div>
+    <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;column-gap:8mm">
+      <div class="tick"><svg class="i"><use href="#check"/></svg>Odoo address, e.g. theircompany.odoo.com</div>
+      <div class="tick"><svg class="i"><use href="#check"/></svg>Odoo database name</div>
+      <div class="tick"><svg class="i"><use href="#check"/></svg>An Odoo user for Shadow, with its password or API key</div>
+      <div class="tick"><svg class="i"><use href="#check"/></svg>That user can see Employees, Time Off, Attendance, Expenses</div>
+      <div class="tick"><svg class="i"><use href="#check"/></svg>An HR email address</div>
+      <div class="tick"><svg class="i"><use href="#check"/></svg>Name and work email of the person who will own their console</div>
+    </div>
+  </div>
+</section>
+
+<section class="page you">
+  <div class="top"><span class="chip you"><svg class="i"><use href="#userplus"/></svg>Step 2 · Add client</span><span class="pnum">06</span></div>
+  <h1>One form, four blocks.</h1>
+  <p class="lead">You can save without the Odoo part and finish it later.</p>
+  <div class="body">
+    <div class="shot" style="flex:0 0 180mm"><img src="../client-meeting/screens/07-add-client.png" alt="">
+      <div class="pin" style="left:25%;top:19.5%">1</div><div class="pin" style="left:25%;top:42.5%">2</div><div class="pin" style="left:85.5%;top:38%">3</div><div class="pin" style="left:25%;top:81.5%">4</div><div class="pin" style="left:25%;top:96%">5</div></div>
+    <div class="legend" style="flex:1;padding-top:2mm">
+      <div class="row"><div class="n">1</div><div><b>Company name</b><span>And a short name for links, e.g. gulf-ridge. It can't change later.</span></div></div>
+      <div class="row"><div class="n">2</div><div><b>Their Odoo</b><span>Address, database, the Shadow user and its password, HR email.</span></div></div>
+      <div class="row"><div class="n">3</div><div><b>Test Connection</b><span>A quick check that the Odoo details work.</span></div></div>
+      <div class="row"><div class="n">4</div><div><b>Contact person</b><span>Who you talk to at the company.</span></div></div>
+      <div class="row"><div class="n">5</div><div><b>Plan and billing</b><span>Pick their plan and monthly or yearly. Then save.</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="page you">
+  <div class="top"><span class="chip you"><svg class="i"><use href="#test"/></svg>Steps 3 and 4 · Test and activate</span><span class="pnum">07</span></div>
+  <h1>Everything about one company, on one page.</h1>
+  <p class="lead">Open any company from Clients. The tabs along the middle hold everything else.</p>
+  <div class="body">
+    <div class="shot" style="flex:0 0 180mm"><img src="../client-meeting/screens/03-client-detail.png" alt="">
+      <div class="pin" style="left:36.5%;top:13.5%">1</div><div class="pin" style="left:65.5%;top:33%">2</div><div class="pin" style="left:23.5%;top:37.5%">3</div><div class="pin" style="left:93%;top:12.5%">4</div></div>
+    <div class="legend" style="flex:1;padding-top:2mm">
+      <div class="row"><div class="n">1</div><div><b>Company code</b><span>Like SP-00004. Employees type it in the app.</span></div></div>
+      <div class="row"><div class="n">2</div><div><b>Go-live test</b><span>Run it. Anything red is usually a missing permission on their Odoo user: ask their Odoo admin, then run it again.</span></div></div>
+      <div class="row"><div class="n">3</div><div><b>Overview tab</b><span>A new company shows an Activate button here. Click it when the test is green.</span></div></div>
+      <div class="row"><div class="n">4</div><div><b>Edit details</b><span>Change the Odoo details, contact or plan any time.</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="page co">
+  <div class="top"><span class="chip co"><svg class="i"><use href="#key"/></svg>Step 5 · Give the company access</span><span class="pnum">08</span></div>
+  <h1>Add their owner. They do the rest.</h1>
+  <p class="lead">On the company's page, open the Company console tab.</p>
+  <div class="body">
+    <div class="shot" style="flex:0 0 180mm"><img src="../client-meeting/screens/17-operator-company-tab.png" alt="">
+      <div class="pin" style="left:57.5%;top:33%">1</div><div class="pin" style="left:97%;top:57%">2</div><div class="pin" style="left:73%;top:72%">3</div><div class="pin" style="left:76%;top:80.5%">4</div><div class="pin" style="left:44%;top:60%">5</div></div>
+    <div class="legend" style="flex:1;padding-top:2mm">
+      <div class="row"><div class="n">1</div><div><b>Company console tab</b><span>Who from the company can sign in.</span></div></div>
+      <div class="row"><div class="n">2</div><div><b>Name and work email</b><span>Of the person who will own their console.</span></div></div>
+      <div class="row"><div class="n">3</div><div><b>Role: Owner</b><span>Keep it as Owner for the first person.</span></div></div>
+      <div class="row"><div class="n">4</div><div><b>Add admin</b><span>Then send them the welcome message on the next page.</span></div></div>
+      <div class="row"><div class="n">5</div><div><b>Who has access</b><span>Remove someone here if they leave.</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="page co">
+  <div class="top"><span class="chip co"><svg class="i"><use href="#users"/></svg>Roles and welcome message</span><span class="pnum">09</span></div>
+  <h1>Three roles, and what to send.</h1>
+  <div class="body" style="margin-top:8mm">
+    <div style="flex:0 0 120mm;display:flex;flex-direction:column;gap:4mm">
+      <div class="card role"><div class="ic bg-co"><svg class="i"><use href="#key"/></svg></div><div><b style="color:var(--ink)">Owner</b><div style="font-size:10.5pt;color:var(--muted)">Everything HR can do, plus approve your prices, see billing, and add or remove admins.</div></div></div>
+      <div class="card role"><div class="ic bg-co"><svg class="i"><use href="#users"/></svg></div><div><b style="color:var(--ink)">HR admin</b><div style="font-size:10.5pt;color:var(--muted)">Invite employees, remove access, release phones, set check-in rules, send you requests.</div></div></div>
+      <div class="card role"><div class="ic bg-co"><svg class="i"><use href="#eye"/></svg></div><div><b style="color:var(--ink)">Viewer</b><div style="font-size:10.5pt;color:var(--muted)">Look only: employees, phones, activity, plan and billing.</div></div></div>
+    </div>
+    <div style="flex:1;border-radius:14px;background:#fff;border:1px solid var(--line);box-shadow:0 8px 24px rgba(11,13,23,.08);overflow:hidden;align-self:flex-start">
+      <div style="background:var(--bg);padding:3.5mm 5mm;display:flex;gap:10px;align-items:center;font-size:10pt;color:var(--muted)"><svg class="i" style="width:18px;height:18px"><use href="#mail"/></svg>Copy, fill the blanks, send</div>
+      <div style="padding:5mm 6mm;font-size:11pt;line-height:1.55">
+        <p>Hello <span class="hl">name</span>,</p>
+        <p style="margin-top:3mm">Your company's Shadow console is ready.</p>
+        <table style="margin:4mm 0;border-collapse:collapse;font-size:10.5pt">
+          <tr><td style="color:var(--muted);padding:1.2mm 6mm 1.2mm 0">Address</td><td><span class="hl">company console address</span></td></tr>
+          <tr><td style="color:var(--muted);padding:1.2mm 6mm 1.2mm 0">Company code</td><td><span class="hl">SP-0000_</span></td></tr>
+          <tr><td style="color:var(--muted);padding:1.2mm 6mm 1.2mm 0">Your email</td><td><span class="hl">their work email</span></td></tr>
+        </table>
+        <p>Open the address and type the company code and your email. We'll email you a 6-digit code to sign in. There's no password to remember.</p>
+        <p style="margin-top:3mm">From there you can invite your employees to the Shadow app, release a lost phone, set check-in rules and send us requests.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="page co">
+  <div class="top"><span class="chip co"><svg class="i"><use href="#building"/></svg>What the company sees</span><span class="pnum">10</span></div>
+  <h1>Their own console, their own people.</h1>
+  <p class="lead">Show their HR this page on day one.</p>
+  <div class="body">
+    <div class="shot" style="flex:0 0 180mm"><img src="../client-meeting/screens/11-company-home.png" alt="">
+      <div class="pin" style="left:22.5%;top:15.5%">1</div><div class="pin" style="left:10%;top:14%">2</div><div class="pin" style="left:10%;top:23.5%">3</div><div class="pin" style="left:10%;top:31%">4</div><div class="pin" style="left:61%;top:46.5%">5</div></div>
+    <div class="legend" style="flex:1;padding-top:2mm">
+      <div class="row"><div class="n">1</div><div><b>What needs them now</b><span>A price from you to approve, a renewal coming up.</span></div></div>
+      <div class="row"><div class="n">2</div><div><b>Employees</b><span>Invite someone: they get a one-time code, valid 24 hours. Remove access when someone leaves.</span></div></div>
+      <div class="row"><div class="n">3</div><div><b>Phones and check-in rules</b><span>Release a lost phone. Choose on-site distance and Face ID or fingerprint.</span></div></div>
+      <div class="row"><div class="n">4</div><div><b>Requests to Shadow</b><span>Ask you for a change and approve your price.</span></div></div>
+      <div class="row"><div class="n">5</div><div><b>Odoo stays the same</b><span>New hires are added in Odoo first, then invited here.</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="page">
+  <div class="top"><span class="chip emp"><svg class="i"><use href="#phone"/></svg>Employees</span><span class="pnum">11</span></div>
+  <h1>On the app in two minutes.</h1>
+  <p class="lead">What an employee does after HR invites them.</p>
+  <div style="display:flex;gap:7mm;margin-top:8mm">
+    <div class="ph"><div class="phone" style="align-items:center;gap:3mm"><svg class="i" style="width:34px;height:34px;color:var(--emp)"><use href="#down"/></svg><div style="font-size:9pt;font-weight:600;text-align:center">Shadow by Octagon9</div><div style="font-size:8pt;background:var(--emp);color:#fff;border-radius:99px;padding:3px 12px">Get</div></div><div class="cap"><b>1 · Download</b><div>App Store or Google Play</div></div></div>
+    <div class="ph"><div class="phone"><div style="font-size:8pt;color:var(--muted)">Company code</div><div style="border:1.5px solid var(--emp);border-radius:7px;padding:2mm;font-family:'IBM Plex Mono',monospace;font-size:10pt">SP-00007</div><div style="font-size:8pt;background:var(--ink);color:#fff;border-radius:7px;padding:2mm;text-align:center">Continue</div></div><div class="cap"><b>2 · Company code</b><div>From HR</div></div></div>
+    <div class="ph"><div class="phone"><div style="font-size:8pt;color:var(--muted)">Invite code</div><div style="border:1.5px solid var(--emp);border-radius:7px;padding:2mm;font-family:'IBM Plex Mono',monospace;font-size:10pt;letter-spacing:2px">482 913</div><div style="font-size:7.5pt;color:var(--muted);text-align:center">or use my work email</div></div><div class="cap"><b>3 · Invite code</b><div>Or a code sent to their email</div></div></div>
+    <div class="ph"><div class="phone" style="align-items:center;gap:3mm"><div style="font-size:8pt;color:var(--muted)">Choose a PIN</div><div style="display:flex;gap:5px"><span style="width:9px;height:9px;border-radius:50%;background:var(--emp)"></span><span style="width:9px;height:9px;border-radius:50%;background:var(--emp)"></span><span style="width:9px;height:9px;border-radius:50%;background:var(--emp)"></span><span style="width:9px;height:9px;border-radius:50%;background:var(--emp)"></span></div><svg class="i" style="width:30px;height:30px;color:var(--emp);margin-top:3mm"><use href="#check"/></svg></div><div class="cap"><b>4 · Pick a PIN</b><div>They sign in with it from now on</div></div></div>
+  </div>
+  <div style="display:flex;gap:5mm;margin-top:8mm">
+    <div class="card soft" style="flex:1"><b style="color:var(--ink)">Forgot PIN or new phone?</b><div style="font-size:10pt;color:var(--muted);margin-top:1mm">HR releases the phone or removes access, then sends a new invite.</div></div>
+    <div class="card soft" style="flex:1"><b style="color:var(--ink)">Approved but not showing?</b><div style="font-size:10pt;color:var(--muted);margin-top:1mm">The phone updates within about 15 minutes of the manager approving in Odoo.</div></div>
+    <div class="card soft" style="flex:1"><b style="color:var(--ink)">Not in the list?</b><div style="font-size:10pt;color:var(--muted);margin-top:1mm">They must exist in the company's Odoo with a work email.</div></div>
+  </div>
+</section>
+
+<section class="page you">
+  <div class="top"><span class="chip you"><svg class="i"><use href="#msg"/></svg>Change requests</span><span class="pnum">12</span></div>
+  <h1>Price it, they approve, you build.</h1>
+  <div style="display:flex;align-items:center;margin-top:7mm">
+    <div class="track"><div class="ic bg-co"><svg class="i"><use href="#send"/></svg></div><b>They ask</b><div class="w" style="color:var(--co)">Company</div></div><div class="line"></div>
+    <div class="track"><div class="ic bg-you"><svg class="i"><use href="#tag"/></svg></div><b>You send a price</b><div class="w" style="color:var(--you)">You</div></div><div class="line"></div>
+    <div class="track"><div class="ic bg-co"><svg class="i"><use href="#check"/></svg></div><b>Owner approves</b><div class="w" style="color:var(--co)">Company</div></div><div class="line"></div>
+    <div class="track"><div class="ic bg-you"><svg class="i"><use href="#tool"/></svg></div><b>Start work</b><div class="w" style="color:var(--you)">You</div></div><div class="line"></div>
+    <div class="track"><div class="ic bg-emp"><svg class="i"><use href="#check"/></svg></div><b>Mark done</b><div class="w" style="color:var(--you)">You</div></div>
+  </div>
+  <div class="body" style="margin-top:6mm">
+    <div class="shot" style="flex:0 0 150mm"><img src="../client-meeting/screens/16-operator-requests.png" alt="">
+      <div class="pin" style="left:23%;top:14.5%">1</div><div class="pin" style="left:39%;top:34.5%">2</div><div class="pin" style="left:31%;top:39.5%">3</div><div class="pin" style="left:29%;top:58.5%">4</div></div>
+    <div class="legend" style="flex:1">
+      <div class="row"><div class="n">1</div><div><b>Needs you</b><span>New requests from every company land here.</span></div></div>
+      <div class="row"><div class="n">2</div><div><b>Price, hours, what's included</b><span>Fill these in.</span></div></div>
+      <div class="row"><div class="n">3</div><div><b>Send estimate</b><span>Or Decline. Don't build anything before their owner approves.</span></div></div>
+      <div class="row"><div class="n">4</div><div><b>Mark done</b><span>When it's live. The company sees every step.</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="page">
+  <div class="top"><span class="chip all">Quick reference</span><span class="pnum">13</span></div>
+  <h1>Where do I go to…</h1>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5mm;margin-top:9mm">
+    <div class="card ref"><div style="color:var(--you)"><svg class="i"><use href="#userplus"/></svg></div><b>Add a company</b><div class="w">Your console · Add client</div></div>
+    <div class="card ref"><div style="color:var(--you)"><svg class="i"><use href="#test"/></svg></div><b>Check their Odoo works</b><div class="w">Company page · Go-live test</div></div>
+    <div class="card ref"><div style="color:var(--co)"><svg class="i"><use href="#key"/></svg></div><b>Give a company access</b><div class="w">Company page · Company console tab</div></div>
+    <div class="card ref"><div style="color:var(--you)"><svg class="i"><use href="#alert"/></svg></div><b>See who's late to pay</b><div class="w">Overview · Needs attention</div></div>
+    <div class="card ref"><div style="color:var(--you)"><svg class="i"><use href="#tag"/></svg></div><b>Price a change</b><div class="w">Requests · Needs you</div></div>
+    <div class="card ref"><div style="color:var(--you)"><svg class="i"><use href="#cash"/></svg></div><b>Change plans and prices</b><div class="w">Billing &amp; plans</div></div>
+    <div class="card ref"><div style="color:var(--co)"><svg class="i"><use href="#users"/></svg></div><b>Invite an employee</b><div class="w">Company console · Employees</div></div>
+    <div class="card ref"><div style="color:var(--co)"><svg class="i"><use href="#phone"/></svg></div><b>Fix a lost or new phone</b><div class="w">Company console · Phones</div></div>
+    <div class="card ref"><div style="color:var(--emp)"><svg class="i"><use href="#check"/></svg></div><b>Approve time off or expenses</b><div class="w">In Odoo, as today</div></div>
+  </div>
+</section>
+</body>
+</html>
