@@ -51,7 +51,7 @@ export default async function HomePage() {
             <div className="grid-stats" style={{ marginTop: 24 }}>
                 <DSCard padding={20}>
                     <div style={{ fontSize: 13, color: 'var(--text-2)' }}>Seats used</div>
-                    <div className="num" style={{ fontSize: 30, lineHeight: '36px', fontWeight: 500, marginTop: 8 }}>
+                    <div className="num display" style={{ fontSize: 30, lineHeight: '36px', fontWeight: 500, marginTop: 8 }}>
                         {used}<span style={{ fontSize: 15, color: 'var(--text-3)' }}>{limit > 0 ? ` of ${limit}` : ''}</span>
                     </div>
                     {limit > 0 && <div className="seat-track" style={{ marginTop: 12 }}><div className="seat-fill" style={{ width: `${pct}%`, background: pct >= 100 ? 'var(--neg)' : pct >= 85 ? 'var(--warn)' : 'var(--accent)' }} /></div>}

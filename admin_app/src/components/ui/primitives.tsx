@@ -376,7 +376,7 @@ export function DSStatCard({
     return (
         <DSCard padding={20}>
             <div style={{ fontSize: 13, color: 'var(--text-2)' }}>{label}</div>
-            <div className="num" style={{ fontSize: 30, lineHeight: '36px', fontWeight: 500, color: valueColor ?? 'var(--text)', marginTop: 8 }}>{value}</div>
+            <div className="num display" style={{ fontSize: 30, lineHeight: '36px', fontWeight: 500, color: valueColor ?? 'var(--text)', marginTop: 8 }}>{value}</div>
             {subtitle && <div style={{ fontSize: 13, color: 'var(--text-3)', marginTop: 4 }}>{subtitle}</div>}
         </DSCard>
     );
