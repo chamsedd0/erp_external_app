@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import type { TenantConfig } from './tenantStore';
 import { getOdooClient, OdooClientInstance } from '../odoo/client';
 import { attachmentsSchema } from './attachments';
-import { assertEmployeeCanUseCompany, companyContext, relationId } from './odooCompatibility';
+import { assertEmployeeCanUseCompany, companyContext, listCompaniesWithEmployees, relationId } from './odooCompatibility';
 import { getCustomFieldReport } from './schemaCache';
 import { portalAuthStore } from './portalAuthStore';
 import { getLeaveTypeField, getLeaveTypeModel, leaveTypeDomain } from '../routes/time_off';
@@ -121,8 +121,26 @@ function scenarioError(id: string, error: any): CertificationError {
     };
 }
 
+/** Enough for one employee per company in a large group. Keep in step with the run route's schema. */
+export const MAX_CERTIFICATION_EMPLOYEES = 20;
+/** Employees are tested a few at a time so a large group fits the server's time limit. */
+const EMPLOYEE_CONCURRENCY = 4;
+
+async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+    const results = new Array<R>(items.length);
+    let next = 0;
+    async function worker() {
+        while (next < items.length) {
+            const index = next++;
+            results[index] = await fn(items[index], index);
+        }
+    }
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    return results;
+}
+
 function normalizeEmployees(inputs: CertificationEmployeeInput[]): CertificationEmployeeInput[] {
-    return inputs.slice(0, 3).map((employee, index) => ({
+    return inputs.slice(0, MAX_CERTIFICATION_EMPLOYEES).map((employee, index) => ({
         ...employee,
         label: employee.label?.trim() || `Employee ${index + 1}`,
         identifier: employee.identifier.trim(),
@@ -241,7 +259,8 @@ export async function runTenantCertification(
     let uid = 0;
     let version: number | null = null;
 
-    async function scenario(
+    /** Runs one check and returns its result without recording it. */
+    async function runScenario(
         meta: Omit<CertificationScenarioResult, 'duration_ms' | 'status'>,
         body: ScenarioBody,
     ): Promise<CertificationScenarioResult> {
@@ -257,20 +276,26 @@ export async function runTenantCertification(
                 ...(result?.employee_id ? { employee_id: result.employee_id } : {}),
                 ...(result?.request_type ? { request_type: result.request_type } : {}),
             };
-            scenarios.push(entry);
             return entry;
         } catch (error: any) {
-            const entry: CertificationScenarioResult = {
+            sanitizedErrors.push(scenarioError(meta.id, error));
+            return {
                 ...meta,
                 status: meta.severity === 'blocking' ? 'fail' : 'warn',
                 duration_ms: Date.now() - started,
                 message: errorMessage(error),
                 details: sanitizeForCertification(error),
             };
-            scenarios.push(entry);
-            sanitizedErrors.push(scenarioError(meta.id, error));
-            return entry;
         }
+    }
+
+    async function scenario(
+        meta: Omit<CertificationScenarioResult, 'duration_ms' | 'status'>,
+        body: ScenarioBody,
+    ): Promise<CertificationScenarioResult> {
+        const entry = await runScenario(meta, body);
+        scenarios.push(entry);
+        return entry;
     }
 
     await scenario(
@@ -311,8 +336,18 @@ export async function runTenantCertification(
         },
     );
 
-    for (const [index, employeeInput] of employeesInput.entries()) {
-        await scenario(
+    /** One employee's checks, recorded in their own list so parallel runs keep input order. */
+    async function testEmployee(
+        employeeInput: CertificationEmployeeInput,
+        index: number,
+    ): Promise<{ resolved?: ResolvedEmployee; entries: CertificationScenarioResult[] }> {
+        const entries: CertificationScenarioResult[] = [];
+        let resolved: ResolvedEmployee | undefined;
+        const record = async (meta: Omit<CertificationScenarioResult, 'duration_ms' | 'status'>, run: ScenarioBody) => {
+            entries.push(await runScenario(meta, run));
+        };
+
+        await record(
             {
                 id: `employee.${index + 1}.login`,
                 label: `${employeeInput.label || `Employee ${index + 1}`} login works`,
@@ -321,8 +356,7 @@ export async function runTenantCertification(
             },
             async () => {
                 if (!uid) throw new Error('Skipped because authentication failed');
-                const resolved = await resolveEmployee(tenantId, client, uid, employeeInput, index);
-                employees.push(resolved);
+                resolved = await resolveEmployee(tenantId, client, uid, employeeInput, index);
                 if (!resolved.login_ok || !resolved.employee_id) throw new Error('Employee credentials did not resolve to a valid employee');
                 return {
                     employee_id: resolved.employee_id,
@@ -335,71 +369,108 @@ export async function runTenantCertification(
             },
         );
 
-        const resolved = employees[index];
-        if (!resolved?.employee_id) continue;
+        if (!resolved?.employee_id) return { resolved, entries };
+        const found = resolved;
 
-        await scenario(
+        if (employeeInput.login_method === 'odoo_employee') {
+            await record(
+                {
+                    id: `employee.${found.employee_id}.work_email`,
+                    label: `${found.label} can sign in with a work email`,
+                    group: 'employee',
+                    severity: 'warning',
+                    employee_id: found.employee_id,
+                },
+                async () => {
+                    if (found.work_email) return { employee_id: found.employee_id };
+                    throw new Error(`${found.name ?? found.label} has no work email in Odoo, so they cannot sign in to the app by email. Add one in Odoo, or send them an invite from the Phones tab.`);
+                },
+            );
+        }
+
+        await record(
             {
-                id: `employee.${resolved.employee_id}.profile`,
-                label: `${resolved.label} can fetch own profile`,
+                id: `employee.${found.employee_id}.profile`,
+                label: `${found.label} can fetch own profile`,
                 group: 'employee',
                 severity: 'blocking',
-                employee_id: resolved.employee_id,
+                employee_id: found.employee_id,
             },
             async () => {
-                const profile = await readFirst(client, uid, 'hr.employee', [['id', '=', resolved.employee_id]], ['id', 'name', 'company_id', 'work_email']);
+                const profile = await readFirst(client, uid, 'hr.employee', [['id', '=', found.employee_id]], ['id', 'name', 'company_id', 'work_email']);
                 if (!profile?.id) throw new Error('Employee profile not readable');
-                return { employee_id: resolved.employee_id, details: { company_id: relationId(profile.company_id) } };
+                return { employee_id: found.employee_id, details: { company_id: relationId(profile.company_id) } };
             },
         );
 
-        await scenario(
+        await record(
             {
-                id: `company.${resolved.employee_id}.valid_context`,
-                label: `${resolved.label} company context is accepted`,
+                id: `company.${found.employee_id}.valid_context`,
+                label: `${found.label} company context is accepted`,
                 group: 'company',
                 severity: 'blocking',
-                employee_id: resolved.employee_id,
+                employee_id: found.employee_id,
             },
             async () => {
-                const result = await assertEmployeeCanUseCompany(client, uid, resolved.employee_id!, resolved.company_id ?? null);
+                const result = await assertEmployeeCanUseCompany(client, uid, found.employee_id!, found.company_id ?? null);
                 if (result.fallback) {
                     return {
                         status: 'warn',
                         message: 'Employee has no resolvable company; integration-user fallback scope was used',
-                        employee_id: resolved.employee_id,
+                        employee_id: found.employee_id,
                         details: result,
                     };
                 }
-                return { employee_id: resolved.employee_id, details: result };
+                return { employee_id: found.employee_id, details: result };
             },
         );
 
         if (options.include_wrong_company_tests) {
-            await scenario(
+            await record(
                 {
-                    id: `security.${resolved.employee_id}.wrong_company`,
-                    label: `${resolved.label} crafted wrong company is rejected`,
+                    id: `security.${found.employee_id}.wrong_company`,
+                    label: `${found.label} crafted wrong company is rejected`,
                     group: 'security',
                     severity: 'blocking',
-                    employee_id: resolved.employee_id,
+                    employee_id: found.employee_id,
                 },
                 async () => {
                     const companies: any = await client.searchRead(uid, 'res.company', [], ['id'], { silent: true, limit: 20 });
                     const wrong = Array.isArray(companies)
-                        ? companies.map((c: any) => c.id).find((id: number) => id !== resolved.company_id)
+                        ? companies.map((c: any) => c.id).find((id: number) => id !== found.company_id)
                         : null;
                     if (!wrong) return { status: 'skipped', message: 'No alternate company available to test' };
                     try {
-                        await assertEmployeeCanUseCompany(client, uid, resolved.employee_id!, wrong);
+                        await assertEmployeeCanUseCompany(client, uid, found.employee_id!, wrong);
                     } catch (error: any) {
-                        return { employee_id: resolved.employee_id, details: { rejected_company_id: wrong, code: error.code } };
+                        return { employee_id: found.employee_id, details: { rejected_company_id: wrong, code: error.code } };
                     }
                     throw new Error('Wrong company was accepted for this employee');
                 },
             );
         }
+        return { resolved, entries };
     }
+
+    const employeeResults = await mapWithConcurrency(employeesInput, EMPLOYEE_CONCURRENCY, testEmployee);
+    for (const result of employeeResults) {
+        scenarios.push(...result.entries);
+        if (result.resolved) employees.push(result.resolved);
+    }
+
+    await scenario(
+        { id: 'coverage.companies', label: 'One employee tested in every company', group: 'company', severity: 'warning' },
+        async () => {
+            if (!uid) throw new Error('Skipped because authentication failed');
+            const companies = (await listCompaniesWithEmployees(client, uid)).filter(c => c.has_employees);
+            const tested = new Set(employees.filter(e => e.login_ok).map(e => e.company_id));
+            const missing = companies.filter(c => !tested.has(c.id));
+            if (missing.length > 0) {
+                throw new Error(`Not tested yet: ${missing.map(c => c.name).join(', ')}. If employees there will use the app, add one employee from each and run the test again.`);
+            }
+            return { details: { companies_with_employees: companies.length, companies_tested: tested.size } };
+        },
+    );
 
     for (const model of SCHEMA_MODELS) {
         await scenario(

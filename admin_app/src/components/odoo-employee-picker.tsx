@@ -11,15 +11,17 @@ type Props = {
     slug: string;
     value: string;
     onPick: (employee: OdooEmployeeOption | null) => void;
+    /** Only list employees of this Odoo company. */
+    companyId?: number;
 };
 
-function optionLabel(e: OdooEmployeeOption): string {
-    const detail = e.work_email ?? e.job_title;
+function optionLabel(e: OdooEmployeeOption, showCompany: boolean): string {
+    const detail = [e.work_email ?? e.job_title, showCompany ? e.company_name : null].filter(Boolean).join(' · ');
     return detail ? `${e.name} · ${detail}` : e.name;
 }
 
 /** Choose an employee straight from the client's Odoo: no ID, barcode or PIN to look up. */
-export function OdooEmployeePicker({ slug, value, onPick }: Props) {
+export function OdooEmployeePicker({ slug, value, onPick, companyId }: Props) {
     const [query, setQuery] = useState('');
     const [employees, setEmployees] = useState<OdooEmployeeOption[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -29,8 +31,11 @@ export function OdooEmployeePicker({ slug, value, onPick }: Props) {
         const controller = new AbortController();
         const timer = setTimeout(() => {
             setIsLoading(true);
-            const q = query.trim();
-            fetch(`/api/admin/odoo-employees/${slug}${q ? `?q=${encodeURIComponent(q)}` : ''}`, { signal: controller.signal })
+            const params = new URLSearchParams();
+            if (query.trim()) params.set('q', query.trim());
+            if (companyId) params.set('company_id', String(companyId));
+            const qs = params.toString();
+            fetch(`/api/admin/odoo-employees/${slug}${qs ? `?${qs}` : ''}`, { signal: controller.signal })
                 .then(async (res) => {
                     const data = await res.json();
                     if (!res.ok) throw new Error(data.error ?? 'Could not load employees from Odoo');
@@ -50,14 +55,14 @@ export function OdooEmployeePicker({ slug, value, onPick }: Props) {
             clearTimeout(timer);
             controller.abort();
         };
-    }, [slug, query]);
+    }, [slug, query, companyId]);
 
     const placeholder = isLoading
         ? 'Loading employees…'
         : employees.length === 0 ? 'No employees found' : 'Choose an employee';
     const options = [
         { value: '', label: placeholder },
-        ...employees.map((e) => ({ value: String(e.id), label: optionLabel(e) })),
+        ...employees.map((e) => ({ value: String(e.id), label: optionLabel(e, !companyId) })),
     ];
     const picked = employees.find((e) => String(e.id) === value);
 

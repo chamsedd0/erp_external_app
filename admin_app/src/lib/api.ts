@@ -1,4 +1,4 @@
-import type { Tenant, PlatformStats, TenantStats, HealthResult, TenantFormData, DeviceEntry, NotificationPage, SubscriptionPlan, ErrorLogEntry, ActivationEntry, InviteResult, TenantDiagnostics, CertificationRun, CertificationRunRequest, OdooEmployeeOption, AttendanceOverview, CompanyAdmin, ChangeRequest, ChangeRequestUpdate } from './types';
+import type { Tenant, PlatformStats, TenantStats, HealthResult, TenantFormData, DeviceEntry, NotificationPage, SubscriptionPlan, ErrorLogEntry, ActivationEntry, InviteResult, TenantDiagnostics, CertificationRun, CertificationRunRequest, OdooEmployeeOption, OdooCompany, AttendanceOverview, CompanyAdmin, ChangeRequest, ChangeRequestUpdate } from './types';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
 const ADMIN_SECRET = process.env.ADMIN_SECRET ?? '';
@@ -79,8 +79,16 @@ export const api = {
             body: JSON.stringify(data),
         }),
 
-    listOdooEmployees: (slug: string, query = ''): Promise<{ employees: OdooEmployeeOption[] }> =>
-        adminFetch(`/admin/tenants/${slug}/odoo-employees${query ? `?q=${encodeURIComponent(query)}` : ''}`),
+    listOdooEmployees: (slug: string, query = '', companyId?: number): Promise<{ employees: OdooEmployeeOption[] }> => {
+        const params = new URLSearchParams();
+        if (query) params.set('q', query);
+        if (companyId) params.set('company_id', String(companyId));
+        const qs = params.toString();
+        return adminFetch(`/admin/tenants/${slug}/odoo-employees${qs ? `?${qs}` : ''}`);
+    },
+
+    listOdooCompanies: (slug: string): Promise<{ companies: OdooCompany[] }> =>
+        adminFetch(`/admin/tenants/${slug}/odoo-companies`),
 
     getLatestCertification: (slug: string): Promise<{ run: CertificationRun | null }> =>
         adminFetch(`/admin/tenants/${slug}/certification/latest`),

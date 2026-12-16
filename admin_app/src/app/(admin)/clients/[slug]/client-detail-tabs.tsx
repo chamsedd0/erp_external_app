@@ -2,7 +2,7 @@
 
 import { useState, useTransition, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import type { Tenant, TenantStats, DeviceEntry, NotificationEntry, ErrorLogEntry, ActivationEntry, InviteResult, TenantDiagnostics, CertificationEmployeeInput, CertificationMode, CertificationRun, CertificationScenarioResult } from '@/lib/types';
+import type { Tenant, TenantStats, DeviceEntry, NotificationEntry, ErrorLogEntry, ActivationEntry, InviteResult, TenantDiagnostics, CertificationEmployeeInput, CertificationMode, CertificationRun, CertificationScenarioResult, OdooCompany } from '@/lib/types';
 import {
     DSTabs,
     DSCard,
@@ -24,6 +24,7 @@ import { HealthCheck } from '@/components/health-check';
 import { AttendanceTab } from '@/components/attendance-tab';
 import { CompanyConsoleTab } from '@/components/company-console-tab';
 import { OdooEmployeePicker } from '@/components/odoo-employee-picker';
+import { GoLiveCompanies } from '@/components/go-live-companies';
 import { deleteTenantAction, toggleEnabledAction, updateStatusAction, clearErrorsAction, activateTenantAction } from '@/lib/actions';
 import {
     LayoutGrid,
@@ -790,8 +791,15 @@ const LOGIN_METHODS = [
     { value: 'activation_invite', label: 'Activation PIN' },
 ];
 
-const NEW_TEST_EMPLOYEE = (n: number): CertificationEmployeeInput => ({
+/** A test row; the company is kept only in the console to track coverage. */
+type TestRow = CertificationEmployeeInput & { company_id?: number; company_name?: string };
+
+/** Matches the backend's MAX_CERTIFICATION_EMPLOYEES: one per company in a large group. */
+const MAX_TEST_EMPLOYEES = 20;
+
+const NEW_TEST_EMPLOYEE = (n: number, company?: OdooCompany): TestRow => ({
     label: `Employee ${n}`, identifier: '', pin: '', work_email: '', login_method: 'odoo_employee',
+    ...(company ? { company_id: company.id, company_name: company.name } : {}),
 });
 
 function CertificationTab({ slug, hasCompanyCode, onOpenBilling }: { slug: string; hasCompanyCode: boolean; onOpenBilling: () => void }) {
@@ -806,7 +814,7 @@ function CertificationTab({ slug, hasCompanyCode, onOpenBilling }: { slug: strin
     const [includeAttachments, setIncludeAttachments] = useState(true);
     const [includeWrongCompany, setIncludeWrongCompany] = useState(true);
     const [includeOptionalModules, setIncludeOptionalModules] = useState(true);
-    const [employees, setEmployees] = useState<CertificationEmployeeInput[]>([NEW_TEST_EMPLOYEE(1)]);
+    const [employees, setEmployees] = useState<TestRow[]>([NEW_TEST_EMPLOYEE(1)]);
 
     const load = useCallback(() => {
         setLoading(true);
@@ -825,14 +833,27 @@ function CertificationTab({ slug, hasCompanyCode, onOpenBilling }: { slug: strin
 
     useEffect(() => { load(); }, [load]);
 
-    function updateEmployee(index: number, patch: Partial<CertificationEmployeeInput>) {
+    function updateEmployee(index: number, patch: Partial<TestRow>) {
         setEmployees(current => current.map((employee, i) => i === index ? { ...employee, ...patch } : employee));
     }
 
     function addEmployee() {
-        if (employees.length >= 3) return;
+        if (employees.length >= MAX_TEST_EMPLOYEES) return;
         setEmployees(current => [...current, NEW_TEST_EMPLOYEE(current.length + 1)]);
     }
+
+    /** One row per company that has no test employee yet; reuses the empty starter row. */
+    function addRowPerCompany(companies: OdooCompany[]) {
+        setEmployees(current => {
+            const kept = current.filter(row => row.identifier.trim() || row.company_id);
+            const added = companies.map((company, i) => NEW_TEST_EMPLOYEE(kept.length + i + 1, company));
+            return [...kept, ...added].slice(0, MAX_TEST_EMPLOYEES);
+        });
+    }
+
+    const coveredCompanyIds = new Set(
+        employees.filter(row => row.identifier.trim() && row.company_id).map(row => row.company_id as number),
+    );
 
     function removeEmployee(index: number) {
         setEmployees(current => current.length === 1 ? current : current.filter((_, i) => i !== index));
@@ -844,7 +865,7 @@ function CertificationTab({ slug, hasCompanyCode, onOpenBilling }: { slug: strin
         try {
             const payload = {
                 mode,
-                employees: employees.map(employee => ({
+                employees: employees.map(({ company_id: _company, company_name: _companyName, ...employee }) => ({
                     ...employee,
                     identifier: employee.identifier.trim(),
                     work_email: employee.work_email?.trim() || undefined,
@@ -965,6 +986,7 @@ function CertificationTab({ slug, hasCompanyCode, onOpenBilling }: { slug: strin
             <DSCard>
                 <DSCardHeader title="Run the test" subtitle="Pick an employee from Odoo. No barcode or PIN needed: employees sign in to the app with their work email." />
                 <DSCardContent>
+                    <GoLiveCompanies slug={slug} coveredCompanyIds={coveredCompanyIds} onAddRowPerCompany={addRowPerCompany} />
                     <div style={{ display: 'grid', gridTemplateColumns: '180px 1fr', gap: 14, marginBottom: 16 }}>
                         <DSField label="Mode">
                             <DSSelectInput value={mode} onChange={e => setMode(e.target.value as CertificationMode)} options={[
@@ -992,11 +1014,22 @@ function CertificationTab({ slug, hasCompanyCode, onOpenBilling }: { slug: strin
                                 <DSField label="How to find them">
                                     <DSSelectInput value={employee.login_method} onChange={e => updateEmployee(index, { login_method: e.target.value as CertificationEmployeeInput['login_method'], identifier: '' })} options={LOGIN_METHODS} />
                                 </DSField>
-                                <OdooEmployeePicker
-                                    slug={slug}
-                                    value={employee.identifier}
-                                    onPick={picked => updateEmployee(index, { identifier: picked ? String(picked.id) : '', label: picked?.name ?? `Employee ${index + 1}` })}
-                                />
+                                <div>
+                                    {employee.company_name && (
+                                        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>{employee.company_name}</div>
+                                    )}
+                                    <OdooEmployeePicker
+                                        slug={slug}
+                                        value={employee.identifier}
+                                        companyId={employee.company_id}
+                                        onPick={picked => updateEmployee(index, {
+                                            identifier: picked ? String(picked.id) : '',
+                                            label: picked?.name ?? `Employee ${index + 1}`,
+                                            company_id: picked?.company_id ?? employee.company_id,
+                                            company_name: picked?.company_name ?? employee.company_name,
+                                        })}
+                                    />
+                                </div>
                                 <div style={{ paddingTop: 29 }}>
                                     <Btn variant="ghost" onClick={() => removeEmployee(index)} disabled={employees.length === 1} aria-label="Remove employee">
                                         <Minus size={14} />
@@ -1028,7 +1061,7 @@ function CertificationTab({ slug, hasCompanyCode, onOpenBilling }: { slug: strin
                     </div>
 
                     <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-                        <Btn variant="outline" leftIcon={<Plus size={14} />} onClick={addEmployee} disabled={employees.length >= 3}>Add employee</Btn>
+                        <Btn variant="outline" leftIcon={<Plus size={14} />} onClick={addEmployee} disabled={employees.length >= MAX_TEST_EMPLOYEES}>Add employee</Btn>
                         <Btn leftIcon={<ClipboardCheck size={14} />} onClick={runCertification} disabled={running || employees.some(e => !e.identifier.trim())}>
                             {running ? 'Running the test…' : 'Run test'}
                         </Btn>

@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { clearOdooClientCache, getOdooClient } from '../odoo/client';
 import { describeOdooError } from '../lib/odooTarget';
+import { listCompaniesWithEmployees, relationId } from '../lib/odooCompatibility';
 import { tenantStore, TenantConfig, applyTenantDefaults, generateSubscriptionNumber, resolveToSlug, withSubscriptionNumberLock } from '../lib/tenantStore';
 import { pushStore } from '../lib/pushStore';
 import { notificationStore } from '../lib/notificationStore';
@@ -17,7 +18,7 @@ import { attendanceDeviceStore } from '../lib/attendanceDeviceStore';
 import { getTenantBillingSnapshot } from '../lib/billing';
 import { clearModelSchemaCache, getCustomFieldReport } from '../lib/schemaCache';
 import { logAdminEvent } from '../lib/adminAuditStore';
-import { runTenantCertification } from '../lib/certificationRunner';
+import { MAX_CERTIFICATION_EMPLOYEES, runTenantCertification } from '../lib/certificationRunner';
 import { certificationStore } from '../lib/certificationStore';
 
 // ── Auth routes ───────────────────────────────────────────────────────────────
@@ -725,13 +726,15 @@ adminRouter.get('/tenants/:slug/odoo-employees', async (req, res) => {
         if (!cfg) return res.status(404).json({ error: 'Tenant not found' });
 
         const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
-        const domain = query ? ['|', ['name', 'ilike', query], ['work_email', 'ilike', query]] : [];
+        const companyId = Number.parseInt(String(req.query.company_id ?? ''), 10);
+        const domain: unknown[] = query ? ['|', ['name', 'ilike', query], ['work_email', 'ilike', query]] : [];
+        if (Number.isInteger(companyId) && companyId > 0) domain.push(['company_id', '=', companyId]);
         try {
             const client = getOdooClient(req.params.slug, cfg);
             const uid = await client.authenticate();
             const rows: any = await client.searchRead(
                 uid, 'hr.employee', domain,
-                ['id', 'name', 'work_email', 'job_title', 'barcode', 'pin'],
+                ['id', 'name', 'work_email', 'job_title', 'company_id', 'barcode', 'pin'],
                 { silent: true, limit: ODOO_EMPLOYEE_PICKER_LIMIT },
             );
             const employees = (Array.isArray(rows) ? rows : []).map((row: any) => ({
@@ -739,10 +742,31 @@ adminRouter.get('/tenants/:slug/odoo-employees', async (req, res) => {
                 name: row.name,
                 work_email: row.work_email || null,
                 job_title: row.job_title || null,
+                company_id: relationId(row.company_id),
+                company_name: Array.isArray(row.company_id) ? String(row.company_id[1] ?? '') || null : null,
                 has_barcode: Boolean(row.barcode),
                 has_pin: Boolean(row.pin),
             }));
             res.json({ employees });
+        } catch (odooErr: unknown) {
+            res.status(502).json({ error: describeOdooError(odooErr) });
+        }
+    } catch (error: any) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// ── GET /admin/tenants/:slug/odoo-companies — companies for the go-live test ──
+// Every company the saved Odoo login can see, and whether it has employees, so
+// the console can ask for one tested employee per company that uses the app.
+adminRouter.get('/tenants/:slug/odoo-companies', async (req, res) => {
+    try {
+        const cfg = await tenantStore.getTenant(req.params.slug);
+        if (!cfg) return res.status(404).json({ error: 'Tenant not found' });
+        try {
+            const client = getOdooClient(req.params.slug, cfg);
+            const uid = await client.authenticate();
+            res.json({ companies: await listCompaniesWithEmployees(client, uid) });
         } catch (odooErr: unknown) {
             res.status(502).json({ error: describeOdooError(odooErr) });
         }
@@ -984,7 +1008,7 @@ const certificationEmployeeSchema = z.object({
 
 const certificationRunSchema = z.object({
     mode: z.enum(['safe', 'write']).default('safe'),
-    employees: z.array(certificationEmployeeSchema).min(1).max(3),
+    employees: z.array(certificationEmployeeSchema).min(1).max(MAX_CERTIFICATION_EMPLOYEES),
     options: z.object({
         include_attachments: z.boolean().optional(),
         include_wrong_company_tests: z.boolean().optional(),

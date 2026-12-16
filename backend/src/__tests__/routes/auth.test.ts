@@ -744,10 +744,10 @@ describe('tenant certification admin endpoints', () => {
         expect(mockRunTenantCertification).not.toHaveBeenCalled();
     });
 
-    it('rejects certification runs with more than three employees', async () => {
+    it('rejects certification runs with more than twenty employees', async () => {
         mockTenantStore.getTenant.mockResolvedValue(SAMPLE_TENANT);
 
-        const employees = [1, 2, 3, 4].map(i => ({
+        const employees = Array.from({ length: 21 }, (_, n) => n + 1).map(i => ({
             label: `Employee ${i}`,
             identifier: `EMP${i}`,
             pin: '1234',
@@ -833,8 +833,8 @@ describe('GET /admin/tenants/:slug/odoo-employees', () => {
 
         expect(res.status).toBe(200);
         expect(res.body.employees).toEqual([
-            { id: 7, name: 'Sara Mendez', work_email: 'sara@testcorp.com', job_title: 'HR', has_barcode: true, has_pin: true },
-            { id: 8, name: 'Omar', work_email: null, job_title: null, has_barcode: false, has_pin: false },
+            { id: 7, name: 'Sara Mendez', work_email: 'sara@testcorp.com', job_title: 'HR', company_id: null, company_name: null, has_barcode: true, has_pin: true },
+            { id: 8, name: 'Omar', work_email: null, job_title: null, company_id: null, company_name: null, has_barcode: false, has_pin: false },
         ]);
         expect(JSON.stringify(res.body)).not.toContain('4321');
         expect(JSON.stringify(res.body)).not.toContain('EMP7');
@@ -842,6 +842,22 @@ describe('GET /admin/tenants/:slug/odoo-employees', () => {
         expect(model).toBe('hr.employee');
         expect(domain).toEqual(['|', ['name', 'ilike', 'sa'], ['work_email', 'ilike', 'sa']]);
         expect(opts).toEqual(expect.objectContaining({ limit: 50 }));
+    });
+
+    it('filters by company and returns the company of each employee', async () => {
+        mockTenantStore.getTenant.mockResolvedValue(SAMPLE_TENANT);
+        MOCK_ODOO_CLIENT.searchRead.mockResolvedValue([
+            { id: 9, name: 'Lina', work_email: 'lina@testcorp.com', job_title: false, company_id: [2, 'Technostream - UAE'], barcode: false, pin: false },
+        ]);
+
+        const res = await request(app)
+            .get('/admin/tenants/testcorp/odoo-employees?company_id=2')
+            .set('x-admin-secret', TEST_ADMIN_SECRET);
+
+        expect(res.status).toBe(200);
+        expect(res.body.employees[0]).toEqual(expect.objectContaining({ company_id: 2, company_name: 'Technostream - UAE' }));
+        const [, , domain] = MOCK_ODOO_CLIENT.searchRead.mock.calls[0];
+        expect(domain).toEqual([['company_id', '=', 2]]);
     });
 
     it('explains why the list could not be loaded', async () => {
@@ -862,6 +878,56 @@ describe('GET /admin/tenants/:slug/odoo-employees', () => {
             .get('/admin/tenants/ghost/odoo-employees')
             .set('x-admin-secret', TEST_ADMIN_SECRET);
         expect(res.status).toBe(404);
+    });
+});
+
+describe('GET /admin/tenants/:slug/odoo-companies', () => {
+    it('lists the companies the Odoo login can see and whether each has employees', async () => {
+        mockTenantStore.getTenant.mockResolvedValue(SAMPLE_TENANT);
+        MOCK_ODOO_CLIENT.searchRead.mockImplementation(async (_uid: number, model: string, domain: any[] = []) => {
+            if (model === 'res.company') return [{ id: 1, name: 'Technostream - KSA' }, { id: 3, name: 'Empty Co' }];
+            if (model === 'hr.employee') return domain[0]?.[2] === 1 ? [{ id: 42 }] : [];
+            return [];
+        });
+
+        const res = await request(app)
+            .get('/admin/tenants/testcorp/odoo-companies')
+            .set('x-admin-secret', TEST_ADMIN_SECRET);
+
+        expect(res.status).toBe(200);
+        expect(res.body.companies).toEqual([
+            { id: 1, name: 'Technostream - KSA', has_employees: true },
+            { id: 3, name: 'Empty Co', has_employees: false },
+        ]);
+    });
+
+    it('explains why the companies could not be loaded', async () => {
+        mockTenantStore.getTenant.mockResolvedValue(SAMPLE_TENANT);
+        MOCK_ODOO_CLIENT.authenticate.mockRejectedValueOnce(new Error('Authentication failed (uid is false)'));
+
+        const res = await request(app)
+            .get('/admin/tenants/testcorp/odoo-companies')
+            .set('x-admin-secret', TEST_ADMIN_SECRET);
+
+        expect(res.status).toBe(502);
+        expect(res.body.error).toMatch(/wrong username or password/i);
+    });
+});
+
+describe('POST /admin/tenants/:slug/certification/run — employee cap', () => {
+    const employee = (n: number) => ({ identifier: String(n), login_method: 'odoo_employee' });
+
+    it('accepts one employee per company for a group of up to 20 companies', async () => {
+        mockTenantStore.getTenant.mockResolvedValue(SAMPLE_TENANT);
+        mockRunTenantCertification.mockResolvedValue({ id: 'run-1', status: 'pass' } as any);
+        mockCertificationStore.saveRun.mockResolvedValue(undefined as any);
+
+        const res = await request(app)
+            .post('/admin/tenants/testcorp/certification/run')
+            .set('x-admin-secret', TEST_ADMIN_SECRET)
+            .send({ mode: 'safe', employees: Array.from({ length: 20 }, (_, i) => employee(i + 1)) });
+
+        expect(res.status).toBe(200);
     });
 });
 

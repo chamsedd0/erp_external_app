@@ -157,8 +157,17 @@ export interface OdooEmployeeOption {
     name: string;
     work_email: string | null;
     job_title: string | null;
+    company_id: number | null;
+    company_name: string | null;
     has_barcode: boolean;
     has_pin: boolean;
+}
+
+/** A company in the client's Odoo, as the saved login sees it. */
+export interface OdooCompany {
+    id: number;
+    name: string;
+    has_employees: boolean;
 }
 
 export interface CertificationScenarioResult {

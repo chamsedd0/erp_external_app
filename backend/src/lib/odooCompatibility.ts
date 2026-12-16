@@ -69,6 +69,30 @@ export async function getIntegrationCompanyIds(client: any, uid: number): Promis
     return Array.isArray(all) ? all.map((c: any) => c.id) : [];
 }
 
+export interface OdooCompanySummary {
+    id: number;
+    name: string;
+    has_employees: boolean;
+}
+
+const MAX_COMPANIES_LISTED = 100;
+
+/**
+ * Companies the integration user can see, and whether each has at least one
+ * employee. Used by the go-live test to require one tested employee per
+ * company. Throws when the companies cannot be read, so callers can explain it.
+ */
+export async function listCompaniesWithEmployees(client: any, uid: number): Promise<OdooCompanySummary[]> {
+    const companies: any = await client.searchRead(uid, 'res.company', [], ['id', 'name'], { silent: true, limit: MAX_COMPANIES_LISTED });
+    if (!Array.isArray(companies)) return [];
+    return Promise.all(companies.map(async (company: any) => {
+        const sample: any = await client
+            .searchRead(uid, 'hr.employee', [['company_id', '=', company.id]], ['id'], { silent: true, limit: 1 })
+            .catch(() => []);
+        return { id: company.id, name: String(company.name ?? `Company ${company.id}`), has_employees: Array.isArray(sample) && sample.length > 0 };
+    }));
+}
+
 export async function getEmployeeCompanyId(client: any, uid: number, employeeId: number): Promise<number | null> {
     const employees: any = await client.searchRead(
         uid,
