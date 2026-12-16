@@ -6,6 +6,8 @@ export interface Tenant {
     hr_email: string;
     odoo_url: string;
     odoo_db: string;
+    /** True when an Odoo username and password are saved; the values are never sent. */
+    has_odoo_login?: boolean;
     odoo_username?: string;
 
     contact_name: string;

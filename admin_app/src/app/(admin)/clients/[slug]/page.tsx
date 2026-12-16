@@ -28,7 +28,7 @@ interface NextStep {
  * to the app, whatever its subscription status says.
  */
 function setupStep(t: Tenant, cert: CertificationRun | null): NextStep | null {
-    if (!t.odoo_url || !t.odoo_db || !t.odoo_username) {
+    if (!t.odoo_url || !t.odoo_db || t.has_odoo_login === false) {
         return { text: 'Add the Odoo address, database and login.', tone: 'accent', link: { href: `/clients/${t.slug}/edit`, label: 'Edit details' } };
     }
     if (t.subscription_number) return null;

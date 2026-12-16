@@ -124,7 +124,7 @@ export function ClientDetailTabs({ tenant, stats, initialTab }: Props) {
                                     </a>
                                 } />
                                 <DetailRow label="Database" value={<MonoChip size={12}>{tenant.odoo_db}</MonoChip>} />
-                                <DetailRow label="Username" value={<span style={{ fontSize: 13, color: 'var(--text-2)' }}>{tenant.odoo_username ?? '—'}</span>} />
+                                <DetailRow label="Odoo login" value={<span style={{ fontSize: 13, color: tenant.has_odoo_login === false ? 'var(--neg)' : 'var(--text-2)' }}>{tenant.has_odoo_login === false ? 'Not saved' : 'Saved (hidden)'}</span>} />
                                 <DetailRow label="HR Email"  value={<span style={{ fontSize: 13, color: 'var(--text-2)' }}>{tenant.hr_email}</span>} last />
                             </DSCardContent>
                         </DSCard>

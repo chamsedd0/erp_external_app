@@ -330,6 +330,18 @@ describe('GET /admin/tenants', () => {
         // Passwords must be stripped
         expect(res.body[0]).not.toHaveProperty('odoo_password');
         expect(res.body[0]).not.toHaveProperty('odoo_username');
+        // ...but the console is told whether a login is saved
+        expect(res.body[0].has_odoo_login).toBe(true);
+    });
+
+    it('reports has_odoo_login false when the Odoo password is missing', async () => {
+        mockTenantStore.listTenants.mockResolvedValue({ testcorp: { ...SAMPLE_TENANT, odoo_password: '' } } as any);
+
+        const res = await request(app)
+            .get('/admin/tenants')
+            .set('x-admin-secret', TEST_ADMIN_SECRET);
+
+        expect(res.body[0].has_odoo_login).toBe(false);
     });
 
     it('returns subscription fields in the response', async () => {

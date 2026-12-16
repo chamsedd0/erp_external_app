@@ -543,7 +543,8 @@ const tenantUpdateSchema = tenantBodySchema.omit({ slug: true }).partial();
 /** Strip credentials from a tenant record before returning to the admin UI */
 function safeTenant(slug: string, cfg: TenantConfig) {
     const { odoo_password, odoo_username, ...safe } = cfg;
-    return { slug, ...safe };
+    // The credentials never leave the backend; the console only learns whether they are set.
+    return { slug, ...safe, has_odoo_login: Boolean(odoo_username && odoo_password) };
 }
 
 async function safeTenantWithBilling(slug: string, cfg: TenantConfig, plan?: SubscriptionPlan | null) {

@@ -245,7 +245,7 @@ export function TenantForm({ tenant, isNew = false, plans = [] }: Props) {
                                 required
                             />
                         </DSField>
-                        <DSField label="Username" required={isNew}>
+                        <DSField label="Username" required={isNew} hint={isNew ? undefined : 'Saved and hidden. Leave blank to keep it.'}>
                             <DSTextInput
                                 value={form.odoo_username ?? ''}
                                 onChange={(e) => set('odoo_username', e.target.value)}
