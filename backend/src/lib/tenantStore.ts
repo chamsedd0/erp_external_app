@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { redisDel, redisDelIfValue, redisGet, redisSAdd, redisSetNX, redisSMembers, redisSRem, redisSet } from './redis';
+import { normalizeOdooDb, normalizeOdooUrl } from './odooTarget';
 
 const TENANTS_KEY = 'shadow:tenants';
 const TENANT_INDEX_KEY = 'shadow:tenant_slugs';
@@ -51,11 +52,14 @@ export interface TenantConfig {
  * (backwards-compatible migration).
  */
 export function applyTenantDefaults(raw: Partial<TenantConfig>): TenantConfig {
+    // Normalised on every read and save, so a mistyped URL or database name
+    // (e.g. "<name>.dev" on Odoo.sh) is corrected for saved tenants too.
+    const odooUrl = normalizeOdooUrl(raw.odoo_url ?? '');
     return {
         name: raw.name ?? '',
         hr_email: raw.hr_email ?? '',
-        odoo_url: raw.odoo_url ?? '',
-        odoo_db: raw.odoo_db ?? '',
+        odoo_url: odooUrl,
+        odoo_db: normalizeOdooDb(raw.odoo_db ?? '', odooUrl),
         odoo_username: raw.odoo_username ?? '',
         odoo_password: raw.odoo_password ?? '',
 

@@ -11,6 +11,7 @@ interface Props {
 export function HealthCheck({ slug, manual = false }: Props) {
     const [status, setStatus] = useState<'ok' | 'error' | 'unknown'>('unknown');
     const [latency, setLatency] = useState<number | undefined>(undefined);
+    const [reason, setReason] = useState('');
     const [loading, setLoading] = useState(false);
 
     async function fetchHealth() {
@@ -20,8 +21,10 @@ export function HealthCheck({ slug, manual = false }: Props) {
             const data = await res.json();
             setStatus(data.ok ? 'ok' : 'error');
             setLatency(data.latency_ms);
+            setReason(data.ok ? '' : String(data.error ?? ''));
         } catch {
             setStatus('error');
+            setReason('The console could not reach the Shadow server.');
         } finally {
             setLoading(false);
         }
@@ -34,22 +37,35 @@ export function HealthCheck({ slug, manual = false }: Props) {
 
     if (manual) {
         return (
-            <button
-                onClick={fetchHealth}
-                disabled={loading}
-                style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 6,
-                    background: 'transparent', border: 'none', cursor: loading ? 'not-allowed' : 'pointer',
-                    fontSize: 13, color: 'var(--text-2)', opacity: loading ? 0.5 : 1,
-                    fontFamily: 'inherit', padding: 0,
-                }}
-            >
-                {loading ? <HealthDot status="unknown" /> : status === 'unknown'
-                    ? <span style={{ fontSize: 13, color: 'var(--accent-ink)', fontWeight: 500 }}>Test connection</span>
-                    : <HealthDot status={status} latency={latency} />}
-            </button>
+            <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                <button
+                    type="button"
+                    title={reason || undefined}
+                    onClick={fetchHealth}
+                    disabled={loading}
+                    style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 6,
+                        background: 'transparent', border: 'none', cursor: loading ? 'not-allowed' : 'pointer',
+                        fontSize: 13, color: 'var(--text-2)', opacity: loading ? 0.5 : 1,
+                        fontFamily: 'inherit', padding: 0,
+                    }}
+                >
+                    {loading ? <HealthDot status="unknown" /> : status === 'unknown'
+                        ? <span style={{ fontSize: 13, color: 'var(--accent-ink)', fontWeight: 500 }}>Test connection</span>
+                        : <HealthDot status={status} latency={latency} />}
+                </button>
+                {!loading && reason && (
+                    <span role="status" style={{ fontSize: 12, color: 'var(--neg)', maxWidth: 320, textAlign: 'right', lineHeight: 1.4 }}>
+                        {reason}
+                    </span>
+                )}
+            </span>
         );
     }
 
-    return <HealthDot status={loading ? 'unknown' : status} latency={latency} />;
+    return (
+        <span title={reason || undefined}>
+            <HealthDot status={loading ? 'unknown' : status} latency={latency} />
+        </span>
+    );
 }

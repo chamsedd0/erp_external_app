@@ -3,6 +3,7 @@ import { z } from 'zod';
 import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { clearOdooClientCache, getOdooClient } from '../odoo/client';
+import { describeOdooError } from '../lib/odooTarget';
 import { tenantStore, TenantConfig, applyTenantDefaults, generateSubscriptionNumber, resolveToSlug, withSubscriptionNumberLock } from '../lib/tenantStore';
 import { pushStore } from '../lib/pushStore';
 import { notificationStore } from '../lib/notificationStore';
@@ -682,8 +683,8 @@ adminRouter.post('/health/probe', async (req, res) => {
             const uid = await client.authenticate();
             const version = await client.getVersion().catch(() => null);
             res.json({ ok: true, odoo_version: version, latency_ms: Date.now() - start, uid });
-        } catch (odooErr: any) {
-            res.json({ ok: false, error: odooErr?.message ?? 'Connection failed', latency_ms: Date.now() - start });
+        } catch (odooErr: unknown) {
+            res.json({ ok: false, error: describeOdooError(odooErr), latency_ms: Date.now() - start });
         }
     } catch (error: any) {
         if (error instanceof z.ZodError)
@@ -704,8 +705,8 @@ adminRouter.get('/tenants/:slug/health', async (req, res) => {
             const uid = await client.authenticate();
             const version = await client.getVersion().catch(() => null);
             res.json({ ok: true, odoo_version: version, latency_ms: Date.now() - start, uid });
-        } catch (odooErr: any) {
-            res.json({ ok: false, error: odooErr?.message ?? 'Connection failed', latency_ms: Date.now() - start });
+        } catch (odooErr: unknown) {
+            res.json({ ok: false, error: describeOdooError(odooErr), latency_ms: Date.now() - start });
         }
     } catch (error: any) {
         res.status(500).json({ error: error.message });

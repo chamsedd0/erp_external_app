@@ -798,6 +798,21 @@ describe('GET /admin/tenants/:slug/health', () => {
         expect(res.body.error).toMatch(/authentication failed/i);
     });
 
+    it('names the missing database instead of dumping the Odoo traceback', async () => {
+        mockTenantStore.getTenant.mockResolvedValue(SAMPLE_TENANT);
+        const faultString = 'Traceback (most recent call last):\n  File "registry.py"\npsycopg2.OperationalError: FATAL:  database "acme.dev" does not exist\n';
+        MOCK_ODOO_CLIENT.authenticate.mockRejectedValue(
+            Object.assign(new Error(`XML-RPC fault: ${faultString}`), { faultString }),
+        );
+
+        const res = await request(app)
+            .get('/admin/tenants/testcorp/health')
+            .set('x-admin-secret', TEST_ADMIN_SECRET);
+
+        expect(res.body.ok).toBe(false);
+        expect(res.body.error).toBe('Database "acme.dev" does not exist on this Odoo server. Check the database name.');
+    });
+
     it('returns 404 when tenant not found', async () => {
         mockTenantStore.getTenant.mockResolvedValue(null);
 

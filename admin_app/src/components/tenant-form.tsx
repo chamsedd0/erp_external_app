@@ -14,6 +14,7 @@ import {
     Btn,
 } from '@/components/ui/primitives';
 import { createTenantAction, updateTenantAction } from '@/lib/actions';
+import { deriveOdooDbFromUrl, normalizeOdooDb } from '@/lib/odoo-target';
 import { Hash, Globe, Zap, CheckCircle2, AlertCircle } from 'lucide-react';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -146,6 +147,10 @@ export function TenantForm({ tenant, isNew = false, plans = [] }: Props) {
     }
 
     const colSpan2: React.CSSProperties = { gridColumn: 'span 2' };
+    const hostedDb = deriveOdooDbFromUrl(form.odoo_url);
+    const dbHint = hostedDb
+        ? `Hosted by Odoo: the database is "${hostedDb}"`
+        : 'Self-hosted: the name shown on the Odoo login / database page';
 
     return (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 880 }}>
@@ -225,15 +230,17 @@ export function TenantForm({ tenant, isNew = false, plans = [] }: Props) {
                                 type="url"
                                 value={form.odoo_url}
                                 onChange={(e) => set('odoo_url', e.target.value)}
+                                onBlur={(e) => set('odoo_db', normalizeOdooDb(form.odoo_db, e.target.value))}
                                 placeholder="https://acme.odoo.com"
                                 leftIcon={<Globe size={14} />}
                                 required
                             />
                         </DSField>
-                        <DSField label="Database" required>
+                        <DSField label="Database" required hint={dbHint}>
                             <DSTextInput
                                 value={form.odoo_db}
                                 onChange={(e) => set('odoo_db', e.target.value)}
+                                onBlur={(e) => set('odoo_db', normalizeOdooDb(e.target.value, form.odoo_url))}
                                 placeholder="acme_prod"
                                 required
                             />
