@@ -4,7 +4,7 @@ import { getOdooClient } from '../odoo/client';
 import { tenantStore } from '../lib/tenantStore';
 import { attachmentsSchema } from '../lib/attachments';
 import { getLeaveTypeField, keepLeavePending } from './time_off';
-import { getCustomFieldReport, getCustomFields, validatePayload, validateRequiredCustomFields } from '../lib/schemaCache';
+import { getCustomFieldReport, getCustomFields, pickCustomValues, validatePayload, validateRequiredCustomFields } from '../lib/schemaCache';
 import { sendOdooError } from '../odoo/parseError';
 import { buildOdooContext, getAuthenticatedEmployee, getAuthenticatedEmployeeId } from '../lib/authContext';
 import { getModelSchema } from '../lib/schemaCache';
@@ -204,18 +204,18 @@ router.post('/correction', async (req, res) => {
         if (body.check_out) {
             recordData.check_out = toOdooDatetime(body.check_out);
         }
-        if (body.custom_values && typeof body.custom_values === 'object') {
-            Object.assign(recordData, body.custom_values);
-        }
-
+        // Only real custom fields on this instance: core fields set above can
+        // never be overridden through custom_values.
         const customFields = await getCustomFields(tenantId, client, uid, 'hr.attendance');
-        const missingCustom = validateRequiredCustomFields(customFields, body.custom_values);
+        const customValues = pickCustomValues(customFields, body.custom_values);
+        Object.assign(recordData, customValues);
+        const missingCustom = validateRequiredCustomFields(customFields, customValues);
         if (missingCustom.length > 0) {
             return res.status(400).json({ error: 'Validation failed', missing_required: missingCustom });
         }
 
         if (attendanceRulesEnforced(tenantConfig)) {
-            const review = await sendCorrectionForReview(tenantId, tenantConfig, client, uid, ctx, body, customFields);
+            const review = await sendCorrectionForReview(tenantId, tenantConfig, client, uid, ctx, { ...body, custom_values: customValues }, customFields);
             if (review.delivered.length === 0) {
                 return res.status(502).json({ error: 'Could not send your correction to HR. Please try again or contact HR directly.' });
             }
@@ -307,12 +307,12 @@ router.post('/overtime', async (req, res) => {
             employee_id: body.employee_id,
             date: body.date,
         };
-        if (body.custom_values && typeof body.custom_values === 'object') {
-            Object.assign(recordData, body.custom_values);
-        }
-
+        // Only real custom fields on this instance: core fields set above can
+        // never be overridden through custom_values.
         const customFields = await getCustomFields(tenantId, client, uid, 'hr.attendance.overtime');
-        const missingCustom = validateRequiredCustomFields(customFields, body.custom_values);
+        const customValues = pickCustomValues(customFields, body.custom_values);
+        Object.assign(recordData, customValues);
+        const missingCustom = validateRequiredCustomFields(customFields, customValues);
         if (missingCustom.length > 0) {
             return res.status(400).json({ error: 'Validation failed', missing_required: missingCustom });
         }
@@ -396,12 +396,12 @@ router.post('/justification', async (req, res) => {
             request_date_from: formatDate(body.date_from),
             request_date_to: formatDate(body.date_to),
         };
-        if (body.custom_values && typeof body.custom_values === 'object') {
-            Object.assign(payload, body.custom_values);
-        }
-
+        // Only real custom fields on this instance: core fields set above can
+        // never be overridden through custom_values.
         const customFields = await getCustomFields(tenantId, client, uid, 'hr.leave');
-        const missingCustom = validateRequiredCustomFields(customFields, body.custom_values);
+        const customValues = pickCustomValues(customFields, body.custom_values);
+        Object.assign(payload, customValues);
+        const missingCustom = validateRequiredCustomFields(customFields, customValues);
         if (missingCustom.length > 0) {
             return res.status(400).json({ error: 'Validation failed', missing_required: missingCustom });
         }

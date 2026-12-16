@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getOdooClient } from '../odoo/client';
 import { tenantStore } from '../lib/tenantStore';
-import { getCustomFieldReport, getCustomFields, validatePayload, validateRequiredCustomFields } from '../lib/schemaCache';
+import { getCustomFieldReport, getCustomFields, pickCustomValues, validatePayload, validateRequiredCustomFields } from '../lib/schemaCache';
 import { sendOdooError } from '../odoo/parseError';
 import { buildOdooContext, buildReadContext, getAuthenticatedEmployeeId } from '../lib/authContext';
 import { companyCompatible } from '../lib/odooCompatibility';
@@ -238,13 +238,14 @@ router.post('/', async (req, res) => {
         if (employeeCompanyId) recordData.company_id = employeeCompanyId;
         if (analyticAccountId) recordData.account_id = analyticAccountId;
         if (body.task_id) recordData.task_id = body.task_id;
-        if (body.custom_values && typeof body.custom_values === 'object') {
-            Object.assign(recordData, body.custom_values);
-        }
+        // Only real custom fields on this instance: core fields set above can
+        // never be overridden through custom_values.
+        const tsCustomFields = await getCustomFields(tenantId, client, uid, 'account.analytic.line');
+        const customValues = pickCustomValues(tsCustomFields, body.custom_values);
+        Object.assign(recordData, customValues);
 
         // Enforce required custom fields up-front for a clear error message.
-        const tsCustomFields = await getCustomFields(tenantId, client, uid, 'account.analytic.line');
-        const missingCustom = validateRequiredCustomFields(tsCustomFields, body.custom_values);
+        const missingCustom = validateRequiredCustomFields(tsCustomFields, customValues);
         if (missingCustom.length > 0) {
             return res.status(400).json({ error: 'Validation failed', missing_required: missingCustom });
         }

@@ -2,7 +2,7 @@ import request from 'supertest';
 import app from '../../index';
 import { tenantStore } from '../../lib/tenantStore';
 import { getOdooClient } from '../../odoo/client';
-import { authHeader, SAMPLE_TENANT, makeMockOdooClient } from './helpers';
+import { authHeader, SAMPLE_TENANT, makeMockOdooClient, CUSTOM_FIELD_SCHEMA, TAMPERED_CUSTOM_VALUES, expectOnlyRealCustomValues } from './helpers';
 
 jest.mock('../../lib/tenantStore');
 jest.mock('../../odoo/client');
@@ -161,6 +161,18 @@ describe('POST /attendance/correction — check-in rules off (direct write)', ()
         mockTenantStore.getTenant.mockResolvedValue({
             ...SAMPLE_TENANT, attendance_geofence_enabled: false, attendance_require_biometric: false,
         } as any);
+    });
+
+    it('writes only real custom fields from custom_values, never core fields', async () => {
+        mockClient.getSchema.mockResolvedValue(CUSTOM_FIELD_SCHEMA);
+        mockClient.createRecord.mockResolvedValueOnce(55);
+        const res = await request(app)
+            .post('/attendance/correction')
+            .set('Authorization', authHeader())
+            .send({ ...VALID_BODY, custom_values: TAMPERED_CUSTOM_VALUES });
+
+        expect(res.status).toBe(200);
+        expectOnlyRealCustomValues(mockClient.createRecord.mock.calls[0][2]);
     });
 
     it('creates an attendance record and returns success', async () => {
@@ -350,6 +362,19 @@ describe('POST /attendance/overtime', () => {
         reason: 'Project deadline',
     };
 
+    it('writes only real custom fields from custom_values, never core fields', async () => {
+        mockClient.getSchema.mockResolvedValue(CUSTOM_FIELD_SCHEMA);
+        mockClient.searchRead.mockResolvedValueOnce([]); // probe: available
+        mockClient.createRecord.mockResolvedValueOnce(77);
+        const res = await request(app)
+            .post('/attendance/overtime')
+            .set('Authorization', authHeader())
+            .send({ ...VALID_BODY, custom_values: TAMPERED_CUSTOM_VALUES });
+
+        expect(res.status).toBe(200);
+        expectOnlyRealCustomValues(mockClient.createRecord.mock.calls[0][2]);
+    });
+
     it('returns 422 with available:false when model not installed', async () => {
         // Probe rejects → unavailable
         mockClient.searchRead.mockRejectedValueOnce(new Error('Model not found'));
@@ -434,6 +459,18 @@ describe('POST /attendance/justification', () => {
         date_to: '2026-04-21T23:59:59.000Z',
         justification: 'I was sick with a fever',
     };
+
+    it('writes only real custom fields from custom_values, never core fields', async () => {
+        mockClient.getSchema.mockResolvedValue(CUSTOM_FIELD_SCHEMA);
+        mockClient.createRecord.mockResolvedValueOnce(88);
+        const res = await request(app)
+            .post('/attendance/justification')
+            .set('Authorization', authHeader())
+            .send({ ...VALID_BODY, custom_values: TAMPERED_CUSTOM_VALUES });
+
+        expect(res.status).toBe(200);
+        expectOnlyRealCustomValues(mockClient.createRecord.mock.calls[0][2]);
+    });
 
     it('creates hr.leave record using detected leave type field', async () => {
         mockClient.createRecord.mockResolvedValueOnce(88);

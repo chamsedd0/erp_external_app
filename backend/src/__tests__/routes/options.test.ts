@@ -118,3 +118,32 @@ describe('GET /options — company scoping', () => {
         expect(res.status).toBe(401);
     });
 });
+
+describe('GET /options — only custom fields', () => {
+    it('refuses core relation fields such as employee_id', async () => {
+        setupSchema({
+            'hr.leave': { employee_id: { type: 'many2one', relation: 'hr.employee', string: 'Employee' } },
+            'hr.employee': { company_id: { type: 'many2one', relation: 'res.company', string: 'Company' } },
+        });
+
+        const res = await request(app)
+            .get('/options?source_model=hr.leave&field=employee_id')
+            .set('Authorization', authHeader());
+
+        expect(res.status).toBe(400);
+        expect(res.body.options).toEqual([]);
+        expect(mockClient.searchRead).not.toHaveBeenCalledWith(expect.anything(), 'hr.employee', expect.anything(), ['id', 'display_name'], expect.anything());
+    });
+
+    it('refuses read-only custom relation fields', async () => {
+        setupSchema({
+            'hr.expense': { x_computed: { type: 'many2one', relation: 'res.partner', string: 'Computed', readonly: true } },
+        });
+
+        const res = await request(app)
+            .get('/options?source_model=hr.expense&field=x_computed')
+            .set('Authorization', authHeader());
+
+        expect(res.status).toBe(400);
+    });
+});

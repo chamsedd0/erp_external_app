@@ -55,10 +55,14 @@ router.get('/', async (req, res) => {
         // Resolve the relation target from the field definition.
         const schema = await getModelSchema(tenantId, client, uid, sourceModel);
         const def = schema[field];
-        if (!def || !def.relation) {
-            return res.status(400).json({ error: 'Field is not a relation on this model', options: [] });
+        // Only the writable custom (x_) link fields the app renders. Core relations
+        // such as employee_id would let an employee list any record of that model.
+        const relationModel = def?.relation;
+        const isCustomRelation = Boolean(relationModel) && field.startsWith('x_')
+            && def?.type === 'many2one' && !def.readonly && def.store !== false;
+        if (!relationModel || !isCustomRelation) {
+            return res.status(400).json({ error: 'Field is not a custom relation on this model', options: [] });
         }
-        const relationModel = def.relation;
 
         // Determine whether the relation model exposes a `company_id` to scope on.
         // CRITICAL: distinguish "schema known, no company_id" from "schema could

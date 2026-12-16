@@ -2,7 +2,7 @@ import request from 'supertest';
 import app from '../../index';
 import { tenantStore } from '../../lib/tenantStore';
 import { getOdooClient } from '../../odoo/client';
-import { authHeader, SAMPLE_TENANT, makeMockOdooClient, mockSearchReadByModel } from './helpers';
+import { authHeader, SAMPLE_TENANT, makeMockOdooClient, mockSearchReadByModel, CUSTOM_FIELD_SCHEMA, TAMPERED_CUSTOM_VALUES, expectOnlyRealCustomValues } from './helpers';
 
 jest.mock('../../lib/tenantStore');
 jest.mock('../../odoo/client');
@@ -218,6 +218,19 @@ describe('POST /timesheet', () => {
             },
         });
     }
+
+    it('writes only real custom fields from custom_values, never core fields', async () => {
+        mockClient.getSchema.mockResolvedValue(CUSTOM_FIELD_SCHEMA);
+        mockTimesheetProject([10, 'Alpha Account']);
+        mockClient.createRecord.mockResolvedValueOnce(300);
+        const res = await request(app)
+            .post('/timesheet')
+            .set('Authorization', authHeader())
+            .send({ ...VALID_BODY, custom_values: TAMPERED_CUSTOM_VALUES });
+
+        expect(res.status).toBe(200);
+        expectOnlyRealCustomValues(mockClient.createRecord.mock.calls[0][2]);
+    });
 
     it('creates timesheet entry and returns 200 with id', async () => {
         mockTimesheetProject([10, 'Alpha Account']);

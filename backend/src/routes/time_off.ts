@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getOdooClient, OdooClientInstance } from '../odoo/client';
 import { tenantStore } from '../lib/tenantStore';
-import { getCustomFieldReport, getCustomFields, validatePayload, validateRequiredCustomFields } from '../lib/schemaCache';
+import { getCustomFieldReport, getCustomFields, pickCustomValues, validatePayload, validateRequiredCustomFields } from '../lib/schemaCache';
 import { sendOdooError } from '../odoo/parseError';
 import { buildOdooContext, buildReadContext, getAuthenticatedEmployeeId } from '../lib/authContext';
 import { companyDomain } from '../lib/odooCompatibility';
@@ -345,7 +345,10 @@ router.post('/', async (req, res) => {
         const ctx = await buildOdooContext(req, client, uid, body.employee_id);
         const leaveTypeField = await getLeaveTypeField(tenantId, client, uid);
         const leaveCustomFields = await getCustomFields(tenantId, client, uid, 'hr.leave');
-        const missingCustom = validateRequiredCustomFields(leaveCustomFields, body.custom_values);
+        // Only real custom fields: core fields such as employee_id or state can
+        // never be overridden through custom_values.
+        const customValues = pickCustomValues(leaveCustomFields, body.custom_values);
+        const missingCustom = validateRequiredCustomFields(leaveCustomFields, customValues);
         if (missingCustom.length > 0) {
             return res.status(400).json({ error: 'Validation failed', missing_required: missingCustom });
         }
@@ -360,7 +363,7 @@ router.post('/', async (req, res) => {
             name: body.name || 'Time Off Request from Portal',
             request_date_from: body.date_from.split('T')[0],
             request_date_to: body.date_to.split('T')[0],
-            ...(body.custom_values && typeof body.custom_values === 'object' ? body.custom_values : {}),
+            ...customValues,
         });
 
         // Pre-validate payload against live Odoo schema

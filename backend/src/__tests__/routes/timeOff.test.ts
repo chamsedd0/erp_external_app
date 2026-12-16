@@ -2,7 +2,7 @@ import request from 'supertest';
 import app from '../../index';
 import { tenantStore } from '../../lib/tenantStore';
 import { getOdooClient } from '../../odoo/client';
-import { authHeader, SAMPLE_TENANT, makeMockOdooClient, mockSearchReadByModel } from './helpers';
+import { authHeader, SAMPLE_TENANT, makeMockOdooClient, mockSearchReadByModel, CUSTOM_FIELD_SCHEMA, TAMPERED_CUSTOM_VALUES, expectOnlyRealCustomValues } from './helpers';
 import { _leaveTypeModel } from '../../routes/time_off';
 
 jest.mock('../../lib/tenantStore');
@@ -218,6 +218,18 @@ describe('POST /time-off', () => {
         date_to: '2025-06-12T00:00:00',
         name: 'Summer break',
     };
+
+    it('writes only real custom fields from custom_values, never core fields', async () => {
+        mockClient.getSchema.mockResolvedValue(CUSTOM_FIELD_SCHEMA);
+        mockClient.createRecord.mockResolvedValueOnce(101);
+        const res = await request(app)
+            .post('/time-off')
+            .set('Authorization', authHeader())
+            .send({ ...VALID_BODY, custom_values: TAMPERED_CUSTOM_VALUES });
+
+        expect(res.status).toBe(200);
+        expectOnlyRealCustomValues(mockClient.createRecord.mock.calls[0][2]);
+    });
 
     it('creates leave record and returns 200 with id', async () => {
         mockClient.createRecord.mockResolvedValueOnce(101);

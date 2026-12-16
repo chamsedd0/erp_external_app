@@ -110,3 +110,26 @@ export function mockSearchReadByModel(
         }
     );
 }
+
+/**
+ * One real Studio custom field, for tests that send `custom_values`. Anything
+ * else in TAMPERED_CUSTOM_VALUES is an attempt to set a field the app controls.
+ */
+export const CUSTOM_FIELD_SCHEMA = {
+    x_ref: { type: 'char', string: 'Reference', required: false, readonly: false, store: true },
+};
+
+export const TAMPERED_CUSTOM_VALUES = {
+    x_ref: 'REF-1',          // real custom field: kept
+    employee_id: 999,        // someone else: must be dropped
+    state: 'validate',       // approval state: must be dropped
+    x_not_in_schema: 'nope', // not a field on this instance: must be dropped
+};
+
+/** The record written to Odoo keeps the real custom field and nothing it should not. */
+export function expectOnlyRealCustomValues(createArgs: Record<string, any>) {
+    expect(createArgs.x_ref).toBe('REF-1');
+    expect(createArgs.employee_id).not.toBe(999);
+    expect(createArgs).not.toHaveProperty('state');
+    expect(createArgs).not.toHaveProperty('x_not_in_schema');
+}

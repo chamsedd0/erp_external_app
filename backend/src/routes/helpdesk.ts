@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getOdooClient, OdooClientInstance } from '../odoo/client';
 import { tenantStore } from '../lib/tenantStore';
-import { getCustomFieldReport, getCustomFields, validatePayload, validateRequiredCustomFields } from '../lib/schemaCache';
+import { getCustomFieldReport, getCustomFields, pickCustomValues, validatePayload, validateRequiredCustomFields } from '../lib/schemaCache';
 import { sendOdooError } from '../odoo/parseError';
 import { buildOdooContext, buildReadContext, getAuthenticatedEmployeeId } from '../lib/authContext';
 import { attachmentSchema, attachmentsSchema } from '../lib/attachments';
@@ -308,13 +308,14 @@ router.post('/', async (req, res) => {
         if (body.partner_name) ticketData.partner_name = body.partner_name;
         if (body.partner_email) ticketData.partner_email = body.partner_email;
         if (body.partner_phone) ticketData.partner_phone = body.partner_phone;
-        if (body.custom_values && typeof body.custom_values === 'object') {
-            Object.assign(ticketData, body.custom_values);
-        }
+        // Only real custom fields on this instance: core fields set above can
+        // never be overridden through custom_values.
+        const hdCustomFields = await getCustomFields(tenantId, client, uid, 'helpdesk.ticket');
+        const customValues = pickCustomValues(hdCustomFields, body.custom_values);
+        Object.assign(ticketData, customValues);
 
         // Enforce required custom fields up-front for a clear error message.
-        const hdCustomFields = await getCustomFields(tenantId, client, uid, 'helpdesk.ticket');
-        const missingCustom = validateRequiredCustomFields(hdCustomFields, body.custom_values);
+        const missingCustom = validateRequiredCustomFields(hdCustomFields, customValues);
         if (missingCustom.length > 0) {
             return res.status(400).json({ error: 'Validation failed', missing_required: missingCustom });
         }

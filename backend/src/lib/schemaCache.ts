@@ -241,6 +241,22 @@ export async function getCustomFieldReport(
 }
 
 /**
+ * Keeps only the `custom_values` keys that are real custom fields on this
+ * instance (as returned by getCustomFields). Anything else is dropped, so a
+ * crafted request can never set core fields such as employee_id or state:
+ * every create runs as the tenant's privileged integration user.
+ */
+export function pickCustomValues(
+    customFields: Record<string, OdooFieldDef>,
+    values: Record<string, any> | null | undefined,
+): Record<string, any> {
+    if (!values || typeof values !== 'object' || Array.isArray(values)) return {};
+    return Object.fromEntries(
+        Object.entries(values).filter(([key]) => Object.prototype.hasOwnProperty.call(customFields, key)),
+    );
+}
+
+/**
  * Returns the labels of required custom fields that are missing/empty in the
  * supplied values. Use before create to fail fast with a clear message instead
  * of letting Odoo reject the write with a less controlled error.

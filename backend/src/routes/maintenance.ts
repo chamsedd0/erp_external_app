@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { getOdooClient, OdooClientInstance } from '../odoo/client';
 import { tenantStore } from '../lib/tenantStore';
 import { attachmentsSchema } from '../lib/attachments';
-import { getCustomFieldReport, getCustomFields, getModelSchema, validatePayload, validateRequiredCustomFields } from '../lib/schemaCache';
+import { getCustomFieldReport, getCustomFields, getModelSchema, pickCustomValues, validatePayload, validateRequiredCustomFields } from '../lib/schemaCache';
 import { sendOdooError } from '../odoo/parseError';
 import { buildOdooContext, buildReadContext, getAuthenticatedEmployeeId } from '../lib/authContext';
 import { companyAllowedStrict, companyCompatible, companyDomain, requestableRecords, withCompanyRequestability } from '../lib/odooCompatibility';
@@ -338,13 +338,14 @@ router.post('/', async (req, res) => {
         if (body.category_id) recordData.category_id = body.category_id;
         if (body.equipment_id) recordData.equipment_id = body.equipment_id;
         if (body.priority) recordData.priority = body.priority;
-        if (body.custom_values && typeof body.custom_values === 'object') {
-            Object.assign(recordData, body.custom_values);
-        }
+        // Only real custom fields on this instance: core fields set above can
+        // never be overridden through custom_values.
+        const mntCustomFields = await getCustomFields(tenantId, client, uid, 'maintenance.request');
+        const customValues = pickCustomValues(mntCustomFields, body.custom_values);
+        Object.assign(recordData, customValues);
 
         // Enforce required custom fields up-front for a clear error message.
-        const mntCustomFields = await getCustomFields(tenantId, client, uid, 'maintenance.request');
-        const missingCustom = validateRequiredCustomFields(mntCustomFields, body.custom_values);
+        const missingCustom = validateRequiredCustomFields(mntCustomFields, customValues);
         if (missingCustom.length > 0) {
             return res.status(400).json({ error: 'Validation failed', missing_required: missingCustom });
         }

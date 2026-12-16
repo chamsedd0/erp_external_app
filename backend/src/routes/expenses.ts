@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getOdooClient } from '../odoo/client';
 import { tenantStore } from '../lib/tenantStore';
-import { getCustomFieldReport, getCustomFields, validatePayload, validateRequiredCustomFields } from '../lib/schemaCache';
+import { getCustomFieldReport, getCustomFields, pickCustomValues, validatePayload, validateRequiredCustomFields } from '../lib/schemaCache';
 import { sendOdooError } from '../odoo/parseError';
 import { buildOdooContext, buildReadContext, getAuthenticatedEmployeeId } from '../lib/authContext';
 import { companyAllowedStrict, companyCompatible, companyDomain, requestableRecords, withCompanyRequestability } from '../lib/odooCompatibility';
@@ -336,15 +336,15 @@ router.post('/', async (req, res) => {
             }
         }
 
-        // Tenant-specific custom (x_) fields, validated below against the live schema.
-        if (body.custom_values && typeof body.custom_values === 'object') {
-            Object.assign(baseExpenseData, body.custom_values);
-        }
+        // Only real custom fields on this instance: core fields set above can
+        // never be overridden through custom_values.
+        const expenseCustomFields = await getCustomFields(tenantId, client, uid, 'hr.expense');
+        const customValues = pickCustomValues(expenseCustomFields, body.custom_values);
+        Object.assign(baseExpenseData, customValues);
 
         // Enforce required custom fields up-front so the user gets a clear message
         // instead of a downstream Odoo write error.
-        const expenseCustomFields = await getCustomFields(tenantId, client, uid, 'hr.expense');
-        const missingCustom = validateRequiredCustomFields(expenseCustomFields, body.custom_values);
+        const missingCustom = validateRequiredCustomFields(expenseCustomFields, customValues);
         if (missingCustom.length > 0) {
             return res.status(400).json({ error: 'Validation failed', missing_required: missingCustom });
         }
