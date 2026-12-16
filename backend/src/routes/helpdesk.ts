@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getOdooClient, OdooClientInstance } from '../odoo/client';
 import { tenantStore } from '../lib/tenantStore';
 import { getCustomFieldReport, getCustomFields, pickCustomValues, validatePayload, validateRequiredCustomFields } from '../lib/schemaCache';
+import { getEmployeePartnerId, readEmployeeWithContact } from '../lib/employeeContact';
 import { sendOdooError } from '../odoo/parseError';
 import { buildOdooContext, buildReadContext, getAuthenticatedEmployeeId } from '../lib/authContext';
 import { attachmentSchema, attachmentsSchema } from '../lib/attachments';
@@ -180,29 +181,18 @@ router.get('/', async (req, res) => {
         const customFields = await getCustomFields(tenantId, client, uid, 'helpdesk.ticket');
         const customFieldNames = Object.keys(customFields);
 
-        const employees: any = await client.searchRead(
-            uid, 'hr.employee', [['id', '=', parsedEmployeeId]], ['id', 'name', 'user_id']
-        );
-
-        if (!Array.isArray(employees) || employees.length === 0) {
+        const employee = await readEmployeeWithContact(client, uid, parsedEmployeeId);
+        if (!employee) {
             return res.status(404).json({ error: 'Employee not found' });
         }
 
-        let domain: any[] = [];
-        const employee = employees[0];
-
-        if (employee.user_id && Array.isArray(employee.user_id)) {
-            const users: any = await client.searchRead(
-                uid, 'res.users', [['id', '=', employee.user_id[0]]], ['id', 'partner_id']
-            );
-            if (Array.isArray(users) && users[0]?.partner_id) {
-                domain = [['partner_id', '=', users[0].partner_id[0]]];
-            }
-        }
-
-        if (domain.length === 0) {
+        // Tickets belong to a contact: the user's, or the work contact for the
+        // many employees who have no Odoo user. No contact → no tickets to show.
+        const partnerId = await getEmployeePartnerId(client, uid, employee);
+        if (!partnerId) {
             return res.json({ available: true, tickets: [], custom_fields: customFields });
         }
+        const domain = [['partner_id', '=', partnerId]];
 
         const tickets: any = await client.searchRead(
             uid, 'helpdesk.ticket', domain,
@@ -250,25 +240,12 @@ router.post('/', async (req, res) => {
             return res.json({ available: false, message: 'Helpdesk module not available on this Odoo instance' });
         }
 
-        const employees: any = await client.searchRead(
-            uid, 'hr.employee', [['id', '=', body.employee_id]], ['id', 'name', 'user_id', 'work_email']
-        );
-
-        if (!Array.isArray(employees) || employees.length === 0) {
+        const employee = await readEmployeeWithContact(client, uid, body.employee_id);
+        if (!employee) {
             return res.status(400).json({ error: 'Employee not found' });
         }
-
-        const employee = employees[0];
-        let partnerId: number | false = false;
-
-        if (employee.user_id && Array.isArray(employee.user_id)) {
-            const users: any = await client.searchRead(
-                uid, 'res.users', [['id', '=', employee.user_id[0]]], ['id', 'partner_id']
-            );
-            if (Array.isArray(users) && users[0]?.partner_id) {
-                partnerId = users[0].partner_id[0];
-            }
-        }
+        // The same contact the ticket list uses, so the employee sees this ticket.
+        const partnerId = await getEmployeePartnerId(client, uid, employee);
 
         const ctx = await buildOdooContext(req, client, uid, body.employee_id);
         const employeeCompanyId = (ctx.company_id as number | undefined) ?? null;

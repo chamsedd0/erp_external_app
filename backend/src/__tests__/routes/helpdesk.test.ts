@@ -651,3 +651,54 @@ describe('GET /helpdesk — resilience: unknown Odoo fields', () => {
         expect(res.body.tickets).toHaveLength(1);
     });
 });
+
+// ─── Employees without an Odoo user (most app users) ──────────────────────────
+// Tickets belong to a contact (res.partner). Without a user, the employee's own
+// contact is hr.employee.work_contact_id (Odoo 16+).
+
+describe('Helpdesk for an employee without an Odoo user', () => {
+    function employeeWithoutUser(opts: { workContact?: any; ticketDomains?: any[][]; noWorkContactField?: boolean } = {}) {
+        mockSearchReadByModel(mockClient, {
+            'helpdesk.ticket': (domain) => {
+                opts.ticketDomains?.push(domain);
+                return domain.length === 0 ? [] : [{ id: 5, name: 'Laptop', stage_id: [1, 'New'], partner_id: [77, 'Alice'], create_date: '2026-12-01 10:00:00' }];
+            },
+            'hr.employee': (_domain, fields) => {
+                if (opts.noWorkContactField && fields.includes('work_contact_id')) throw new Error('Invalid field work_contact_id on model hr.employee');
+                return [{ id: 42, name: 'Alice', user_id: false, work_email: 'alice@test.com', ...(opts.noWorkContactField ? {} : { work_contact_id: opts.workContact ?? [77, 'Alice'] }) }];
+            },
+            'helpdesk.team': () => [{ id: 1, company_id: [1, 'Test Co'] }],
+        }, { employeeCompanyId: 1 });
+    }
+
+    it('lists their tickets through their work contact', async () => {
+        const ticketDomains: any[][] = [];
+        employeeWithoutUser({ ticketDomains });
+
+        const res = await request(app).get('/helpdesk').set('Authorization', authHeader());
+
+        expect(res.status).toBe(200);
+        expect(res.body.tickets).toHaveLength(1);
+        expect(ticketDomains).toContainEqual([['partner_id', '=', 77]]);
+    });
+
+    it('creates the ticket on their work contact', async () => {
+        employeeWithoutUser();
+        mockClient.createRecord.mockResolvedValueOnce(300);
+
+        const res = await request(app).post('/helpdesk').set('Authorization', authHeader())
+            .send({ employee_id: 42, name: 'Laptop', description: 'Screen broken', team_id: 1 });
+
+        expect(res.status).toBe(200);
+        expect(mockClient.createRecord.mock.calls[0][2].partner_id).toBe(77);
+    });
+
+    it('still answers on Odoo versions without work contacts (no tickets, no crash)', async () => {
+        employeeWithoutUser({ noWorkContactField: true });
+
+        const res = await request(app).get('/helpdesk').set('Authorization', authHeader());
+
+        expect(res.status).toBe(200);
+        expect(res.body.tickets).toEqual([]);
+    });
+});

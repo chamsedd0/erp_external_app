@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { getEmployeePartnerId, readEmployeeWithContact } from './employeeContact';
 import { getOdooClient } from '../odoo/client';
 import { tenantStore } from './tenantStore';
 import { notificationStore, Notification } from './notificationStore';
@@ -102,24 +103,13 @@ export const requestMonitor = {
         }
 
         // Helpdesk — Enterprise only, silent=true
-        // We must filter by the employee's partner_id to avoid leaking all company tickets.
-        // If we can't resolve the partner_id, skip helpdesk monitoring for this employee.
+        // We must filter by the employee's contact to avoid leaking all company tickets:
+        // their user's contact, or their work contact when they have no Odoo user.
+        // If no contact resolves, skip helpdesk monitoring for this employee.
         try {
-            const empResult: any = await client.searchRead(uid, 'hr.employee',
-                [['id', '=', employeeId]],
-                ['id', 'user_id'],
-                true
-            );
-            const emp = Array.isArray(empResult) ? empResult[0] : null;
-            if (emp && Array.isArray(emp.user_id) && emp.user_id[0]) {
-                const userResult: any = await client.searchRead(uid, 'res.users',
-                    [['id', '=', emp.user_id[0]]],
-                    ['id', 'partner_id'],
-                    true
-                );
-                const partnerId = Array.isArray(userResult) && userResult[0]?.partner_id
-                    ? userResult[0].partner_id[0]
-                    : null;
+            const emp = await readEmployeeWithContact(client, uid, employeeId);
+            if (emp) {
+                const partnerId = await getEmployeePartnerId(client, uid, emp);
 
                 if (partnerId) {
                     const result = await client.searchRead(uid, 'helpdesk.ticket',

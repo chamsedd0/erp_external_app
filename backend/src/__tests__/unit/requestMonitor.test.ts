@@ -244,6 +244,29 @@ describe('requestMonitor — helpdesk stage transitions', () => {
         expect(notif.title).toMatch(/closed/i);
     });
 
+    it('watches tickets of an employee without an Odoo user through their work contact', async () => {
+        const client = makeMockClient();
+        mockGetOdooClient.mockReturnValue(client as any);
+
+        client.searchRead
+            .mockResolvedValueOnce([]) // hr.leave
+            .mockResolvedValueOnce([]) // hr.expense
+            .mockResolvedValueOnce([{ id: 42, user_id: false, work_contact_id: [77, 'Alice'] }]) // hr.employee
+            .mockResolvedValueOnce([{ id: 32, name: 'Laptop', stage_id: [8, 'In Progress'] }]);   // helpdesk.ticket
+
+        const cache = {
+            helpdesk_32: { id: 32, type: 'helpdesk', state: '5', updated_at: new Date().toISOString() },
+        };
+        mockRedisGet.mockResolvedValue(JSON.stringify(cache));
+
+        await requestMonitor.checkUpdates(EMPLOYEE_ID, TENANT_ID);
+
+        const ticketCall = client.searchRead.mock.calls.find((c: any[]) => c[1] === 'helpdesk.ticket');
+        expect(ticketCall?.[2]).toEqual([['partner_id', '=', 77]]);
+        const notif = (mockNotificationStore.add.mock.calls[0] as any)[1];
+        expect(notif.targetType).toBe('helpdesk');
+    });
+
     it('skips helpdesk silently when module throws', async () => {
         const client = makeMockClient();
         mockGetOdooClient.mockReturnValue(client as any);
