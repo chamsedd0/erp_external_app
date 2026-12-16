@@ -78,6 +78,40 @@ describe('certification runner', () => {
         expect(JSON.stringify(run)).not.toContain('EMP007');
     });
 
+    it('odoo_employee tests an employee picked from Odoo without a barcode or PIN', async () => {
+        const client = makeClient();
+        mockGetOdooClient.mockReturnValue(client as any);
+
+        const run = await runTenantCertification('testcorp', SAMPLE_TENANT, {
+            mode: 'safe',
+            employees: [{ identifier: '42', login_method: 'odoo_employee' }],
+            options: { include_optional_modules: false, include_wrong_company_tests: false, include_attachments: false },
+        });
+
+        expect(run.status).toBe('pass');
+        expect(client.searchEmployee).not.toHaveBeenCalled();
+        const calls = client.searchRead.mock.calls as unknown as Array<[number, string, unknown[]]>;
+        const lookup = calls.find(([, model]) => model === 'hr.employee');
+        expect(lookup?.[2]).toEqual([['id', '=', 42]]);
+        expect(run.scenarios.find(s => s.id === 'employee.1.login')?.status).toBe('pass');
+    });
+
+    it('odoo_employee fails the login check for an employee that does not exist', async () => {
+        const client = makeClient();
+        client.searchRead.mockImplementation(async (_uid: number, model: string) =>
+            model === 'res.company' ? [{ id: 1, name: 'Main' }] : []);
+        mockGetOdooClient.mockReturnValue(client as any);
+
+        const run = await runTenantCertification('testcorp', SAMPLE_TENANT, {
+            mode: 'safe',
+            employees: [{ identifier: '999', login_method: 'odoo_employee' }],
+            options: { include_optional_modules: false, include_wrong_company_tests: false, include_attachments: false },
+        });
+
+        expect(run.scenarios.find(s => s.id === 'employee.1.login')?.status).toBe('fail');
+        expect(run.status).toBe('fail');
+    });
+
     it('unsupported required custom fields create a blocking failure', async () => {
         const client = makeClient();
         mockGetOdooClient.mockReturnValue(client as any);

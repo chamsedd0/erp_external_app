@@ -713,6 +713,43 @@ adminRouter.get('/tenants/:slug/health', async (req, res) => {
     }
 });
 
+// ── GET /admin/tenants/:slug/odoo-employees — pick a test employee ──────────
+// Lists the client's Odoo employees so an operator can choose one for the
+// go-live test. Only says whether a barcode / PIN exists, never their values.
+const ODOO_EMPLOYEE_PICKER_LIMIT = 50;
+
+adminRouter.get('/tenants/:slug/odoo-employees', async (req, res) => {
+    try {
+        const cfg = await tenantStore.getTenant(req.params.slug);
+        if (!cfg) return res.status(404).json({ error: 'Tenant not found' });
+
+        const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+        const domain = query ? ['|', ['name', 'ilike', query], ['work_email', 'ilike', query]] : [];
+        try {
+            const client = getOdooClient(req.params.slug, cfg);
+            const uid = await client.authenticate();
+            const rows: any = await client.searchRead(
+                uid, 'hr.employee', domain,
+                ['id', 'name', 'work_email', 'job_title', 'barcode', 'pin'],
+                { silent: true, limit: ODOO_EMPLOYEE_PICKER_LIMIT },
+            );
+            const employees = (Array.isArray(rows) ? rows : []).map((row: any) => ({
+                id: row.id,
+                name: row.name,
+                work_email: row.work_email || null,
+                job_title: row.job_title || null,
+                has_barcode: Boolean(row.barcode),
+                has_pin: Boolean(row.pin),
+            }));
+            res.json({ employees });
+        } catch (odooErr: unknown) {
+            res.status(502).json({ error: describeOdooError(odooErr) });
+        }
+    } catch (error: any) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
 // ── GET /admin/tenants/:slug/stats — per-tenant metrics ──────────────────────
 adminRouter.get('/tenants/:slug/stats', async (req, res) => {
     try {
@@ -935,14 +972,13 @@ adminRouter.post('/tenants/:slug/send-quotation', async (req, res) => {
     }
 });
 
-// ── POST /admin/tenants/:slug/activate — set status to trial, generate SP# ────
 // ── Tenant certification ─────────────────────────────────────────────────────
 const certificationEmployeeSchema = z.object({
     label: z.string().max(80).optional(),
     identifier: z.string().min(1),
     pin: z.string().optional(),
     work_email: z.string().email().optional(),
-    login_method: z.enum(['barcode_pin', 'employee_id_pin', 'work_email_pin', 'activation_invite']),
+    login_method: z.enum(['odoo_employee', 'barcode_pin', 'employee_id_pin', 'work_email_pin', 'activation_invite']),
 });
 
 const certificationRunSchema = z.object({
@@ -1045,6 +1081,7 @@ adminRouter.get('/tenants/:slug/certification/:runId', async (req, res) => {
     }
 });
 
+// ── POST /admin/tenants/:slug/activate — generate SP#, draft moves to trial ──
 const activateSchema = z.object({
     subscription_start: z.string().optional(),
     subscription_renewal: z.string().optional(),
@@ -1095,7 +1132,8 @@ adminRouter.post('/tenants/:slug/activate', async (req, res) => {
             const updated = applyTenantDefaults({
                 ...current,
                 subscription_number: assigned,
-                subscription_status: 'trial',
+                // Only a draft moves to trial; a client saved as trial or active keeps its status.
+                subscription_status: current.subscription_status === 'draft' ? 'trial' : current.subscription_status,
                 subscription_start: start,
                 subscription_renewal: renewal,
             });

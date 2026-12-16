@@ -599,6 +599,44 @@ describe('POST /admin/tenants/:slug/activate', () => {
         expect(mockGenerateSubscriptionNumber).not.toHaveBeenCalled();
     });
 
+    it('gives a trial client created without a code its code and keeps it on trial', async () => {
+        mockTenantStore.getTenant.mockResolvedValue({ ...SAMPLE_TENANT, subscription_status: 'trial', subscription_number: '' });
+        mockTenantStore.saveTenant.mockResolvedValue(undefined);
+        mockCertificationStore.getLatest.mockResolvedValue({
+            id: 'run-warn', tenantId: 'testcorp', mode: 'safe', status: 'warn',
+            started_at: '2026-01-01T00:00:00.000Z', finished_at: '2026-01-01T00:01:00.000Z',
+            summary: { passed: 1, warnings: 1, failed: 0, skipped: 0, blocking_failures: 0 },
+            employees: [], scenarios: [], sanitized_errors: [],
+        });
+
+        const res = await request(app)
+            .post('/admin/tenants/testcorp/activate')
+            .set('x-admin-secret', TEST_ADMIN_SECRET)
+            .send({});
+
+        expect(res.status).toBe(200);
+        expect(res.body.subscription_number).toBe('SP-00099');
+        expect(mockTenantStore.saveTenant).toHaveBeenCalledWith(
+            'testcorp',
+            expect.objectContaining({ subscription_number: 'SP-00099', subscription_status: 'trial' }),
+        );
+    });
+
+    it('does not move an active client back to trial', async () => {
+        mockTenantStore.getTenant.mockResolvedValue({ ...SAMPLE_TENANT, subscription_number: 'SP-00042' });
+        mockTenantStore.saveTenant.mockResolvedValue(undefined);
+
+        await request(app)
+            .post('/admin/tenants/testcorp/activate')
+            .set('x-admin-secret', TEST_ADMIN_SECRET)
+            .send({});
+
+        expect(mockTenantStore.saveTenant).toHaveBeenCalledWith(
+            'testcorp',
+            expect.objectContaining({ subscription_status: 'active' }),
+        );
+    });
+
     it('blocks draft activation when certification is missing', async () => {
         mockTenantStore.getTenant.mockResolvedValue({ ...SAMPLE_TENANT, subscription_status: 'draft', subscription_number: '' });
 
@@ -766,6 +804,52 @@ describe('tenant certification admin endpoints', () => {
 
         expect(res.status).toBe(200);
         expect(mockCertificationStore.saveOverride).toHaveBeenCalledWith('testcorp', 'run-1', 'Accepted risk for rollout');
+    });
+});
+
+describe('GET /admin/tenants/:slug/odoo-employees', () => {
+    it('lists employees with flags only, never the PIN or barcode values', async () => {
+        mockTenantStore.getTenant.mockResolvedValue(SAMPLE_TENANT);
+        MOCK_ODOO_CLIENT.searchRead.mockResolvedValue([
+            { id: 7, name: 'Sara Mendez', work_email: 'sara@testcorp.com', job_title: 'HR', barcode: 'EMP7', pin: '4321' },
+            { id: 8, name: 'Omar', work_email: false, job_title: false, barcode: false, pin: false },
+        ]);
+
+        const res = await request(app)
+            .get('/admin/tenants/testcorp/odoo-employees?q=sa')
+            .set('x-admin-secret', TEST_ADMIN_SECRET);
+
+        expect(res.status).toBe(200);
+        expect(res.body.employees).toEqual([
+            { id: 7, name: 'Sara Mendez', work_email: 'sara@testcorp.com', job_title: 'HR', has_barcode: true, has_pin: true },
+            { id: 8, name: 'Omar', work_email: null, job_title: null, has_barcode: false, has_pin: false },
+        ]);
+        expect(JSON.stringify(res.body)).not.toContain('4321');
+        expect(JSON.stringify(res.body)).not.toContain('EMP7');
+        const [, model, domain, , opts] = MOCK_ODOO_CLIENT.searchRead.mock.calls[0];
+        expect(model).toBe('hr.employee');
+        expect(domain).toEqual(['|', ['name', 'ilike', 'sa'], ['work_email', 'ilike', 'sa']]);
+        expect(opts).toEqual(expect.objectContaining({ limit: 50 }));
+    });
+
+    it('explains why the list could not be loaded', async () => {
+        mockTenantStore.getTenant.mockResolvedValue(SAMPLE_TENANT);
+        MOCK_ODOO_CLIENT.authenticate.mockRejectedValueOnce(new Error('Authentication failed (uid is false)'));
+
+        const res = await request(app)
+            .get('/admin/tenants/testcorp/odoo-employees')
+            .set('x-admin-secret', TEST_ADMIN_SECRET);
+
+        expect(res.status).toBe(502);
+        expect(res.body.error).toMatch(/wrong username or password/i);
+    });
+
+    it('returns 404 for an unknown tenant', async () => {
+        mockTenantStore.getTenant.mockResolvedValue(null);
+        const res = await request(app)
+            .get('/admin/tenants/ghost/odoo-employees')
+            .set('x-admin-secret', TEST_ADMIN_SECRET);
+        expect(res.status).toBe(404);
     });
 });
 

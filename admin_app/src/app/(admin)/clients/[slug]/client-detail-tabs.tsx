@@ -23,6 +23,7 @@ import {
 import { HealthCheck } from '@/components/health-check';
 import { AttendanceTab } from '@/components/attendance-tab';
 import { CompanyConsoleTab } from '@/components/company-console-tab';
+import { OdooEmployeePicker } from '@/components/odoo-employee-picker';
 import { deleteTenantAction, toggleEnabledAction, updateStatusAction, clearErrorsAction, activateTenantAction } from '@/lib/actions';
 import {
     LayoutGrid,
@@ -55,6 +56,8 @@ import {
 interface Props {
     tenant: Tenant;
     stats: TenantStats | null;
+    /** Tab to open first, e.g. from a "Next step" link (?tab=certification). */
+    initialTab?: string;
 }
 
 const TAB_ICON = { size: 16, strokeWidth: 1.5 };
@@ -71,9 +74,9 @@ const TAB_ITEMS = [
     { value: 'danger',        label: 'Danger zone',     icon: <ShieldAlert {...TAB_ICON} /> },
 ];
 
-export function ClientDetailTabs({ tenant, stats }: Props) {
+export function ClientDetailTabs({ tenant, stats, initialTab }: Props) {
     const router = useRouter();
-    const [tab, setTab] = useState('overview');
+    const [tab, setTab] = useState(() => TAB_ITEMS.some(t => t.value === initialTab) ? initialTab! : 'overview');
     const [isPending, startTransition] = useTransition();
     const [statusMsg, setStatusMsg] = useState('');
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -191,7 +194,7 @@ export function ClientDetailTabs({ tenant, stats }: Props) {
                 {/* ── Billing ──────────────────────────────────────────────────── */}
                 {tab === 'billing' && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                    {tenant.subscription_status === 'draft' && <ActivateClientCard tenant={tenant} />}
+                    {!tenant.subscription_number && <ActivateClientCard tenant={tenant} onOpenTest={() => setTab('certification')} />}
                     <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 16 }}>
                         <DSCard>
                             <DSCardHeader title="Subscription" action={<DSStatusBadge status={tenant.subscription_status} />} />
@@ -273,7 +276,7 @@ export function ClientDetailTabs({ tenant, stats }: Props) {
                 )}
 
                 {tab === 'certification' && (
-                    <CertificationTab slug={tenant.slug} />
+                    <CertificationTab slug={tenant.slug} hasCompanyCode={Boolean(tenant.subscription_number)} onOpenBilling={() => setTab('billing')} />
                 )}
 
                 {tab === 'diagnostics' && (
@@ -656,7 +659,7 @@ function DevicesTab({ slug, statCount }: { slug: string; statCount: number }) {
 
 // ─── Activate client card ─────────────────────────────────────────────────────
 
-function ActivateClientCard({ tenant }: { tenant: Tenant }) {
+function ActivateClientCard({ tenant, onOpenTest }: { tenant: Tenant; onOpenTest: () => void }) {
     const router = useRouter();
     const [pending, setPending] = useState(false);
     const [error, setError] = useState('');
@@ -671,7 +674,7 @@ function ActivateClientCard({ tenant }: { tenant: Tenant }) {
         if (!result.success) {
             setError(result.error ?? 'Activation failed');
         } else {
-            setDone(`Activated! Subscription number: ${result.subscription_number}`);
+            setDone(`Done. The company code is ${result.subscription_number}. Employees enter it in the app, then sign in with their work email.`);
             setTimeout(() => router.refresh(), 1200);
         }
     }
@@ -679,18 +682,22 @@ function ActivateClientCard({ tenant }: { tenant: Tenant }) {
     return (
         <DSCard style={{ borderColor: 'var(--accent-line)', background: 'var(--accent-soft)' }}>
             <DSCardHeader
-                title="Activate Client"
-                subtitle="Generate subscription number and move this client to Trial status"
+                title="Activate client"
+                subtitle="Creates the company code employees enter in the app"
             />
             <DSCardContent>
                 <div style={{ marginBottom: 14, fontSize: 13, color: 'var(--accent-ink)', lineHeight: 1.6 }}>
-                    The client has been created as a draft. Once they approve the quotation,
-                    click below to activate their subscription. Their SP number will be generated
-                    and they will be moved to <strong>Trial</strong> status.
+                    This client has no company code yet, so nobody can sign in to the app.
+                    Run the <strong>Go-live test</strong> with one employee first, then click Activate.
+                    {tenant.subscription_status === 'draft'
+                        ? <> The client moves to <strong>Trial</strong>.</>
+                        : <> The status stays <strong>{tenant.subscription_status}</strong>.</>}
                 </div>
                 {error && (
                     <div style={{ fontSize: 13, color: 'var(--neg)', padding: '8px 12px', background: 'var(--neg-soft)', borderRadius: 6, border: '1px solid var(--neg-line)', marginBottom: 10 }}>
-                        {error}
+                        {/certification/i.test(error)
+                            ? 'Run the Go-live test first. Activation needs a test that passed or passed with warnings.'
+                            : error}
                     </div>
                 )}
                 {done && (
@@ -698,9 +705,14 @@ function ActivateClientCard({ tenant }: { tenant: Tenant }) {
                         {done}
                     </div>
                 )}
-                <Btn onClick={handleActivate} disabled={pending} leftIcon={<Zap size={14} />}>
-                    {pending ? 'Activating…' : 'Activate Client'}
-                </Btn>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <Btn onClick={handleActivate} disabled={pending} leftIcon={<Zap size={14} />}>
+                        {pending ? 'Activating…' : 'Activate client'}
+                    </Btn>
+                    <Btn variant="outline" onClick={onOpenTest} leftIcon={<ClipboardCheck size={14} />}>
+                        Open Go-live test
+                    </Btn>
+                </div>
             </DSCardContent>
         </DSCard>
     );
@@ -771,13 +783,19 @@ const CERT_STATUS_META: Record<string, { bg: string; color: string; label: strin
 };
 
 const LOGIN_METHODS = [
+    { value: 'odoo_employee', label: 'Pick from Odoo' },
     { value: 'barcode_pin', label: 'Barcode + PIN' },
     { value: 'employee_id_pin', label: 'Employee ID + PIN' },
     { value: 'work_email_pin', label: 'Work Email + PIN' },
     { value: 'activation_invite', label: 'Activation PIN' },
 ];
 
-function CertificationTab({ slug }: { slug: string }) {
+const NEW_TEST_EMPLOYEE = (n: number): CertificationEmployeeInput => ({
+    label: `Employee ${n}`, identifier: '', pin: '', work_email: '', login_method: 'odoo_employee',
+});
+
+function CertificationTab({ slug, hasCompanyCode, onOpenBilling }: { slug: string; hasCompanyCode: boolean; onOpenBilling: () => void }) {
+    const router = useRouter();
     const [latest, setLatest] = useState<CertificationRun | null>(null);
     const [history, setHistory] = useState<CertificationRun[]>([]);
     const [loading, setLoading] = useState(true);
@@ -788,9 +806,7 @@ function CertificationTab({ slug }: { slug: string }) {
     const [includeAttachments, setIncludeAttachments] = useState(true);
     const [includeWrongCompany, setIncludeWrongCompany] = useState(true);
     const [includeOptionalModules, setIncludeOptionalModules] = useState(true);
-    const [employees, setEmployees] = useState<CertificationEmployeeInput[]>([
-        { label: 'Employee 1', identifier: '', pin: '', work_email: '', login_method: 'barcode_pin' },
-    ]);
+    const [employees, setEmployees] = useState<CertificationEmployeeInput[]>([NEW_TEST_EMPLOYEE(1)]);
 
     const load = useCallback(() => {
         setLoading(true);
@@ -815,13 +831,7 @@ function CertificationTab({ slug }: { slug: string }) {
 
     function addEmployee() {
         if (employees.length >= 3) return;
-        setEmployees(current => [...current, {
-            label: `Employee ${current.length + 1}`,
-            identifier: '',
-            pin: '',
-            work_email: '',
-            login_method: 'barcode_pin',
-        }]);
+        setEmployees(current => [...current, NEW_TEST_EMPLOYEE(current.length + 1)]);
     }
 
     function removeEmployee(index: number) {
@@ -855,6 +865,7 @@ function CertificationTab({ slug }: { slug: string }) {
             if (!res.ok) throw new Error(data.error ?? 'Certification failed');
             setLatest(data);
             load();
+            router.refresh(); // the page's "Next step" depends on the latest test
         } catch (err: any) {
             setError(err.message ?? 'Certification failed');
         } finally {
@@ -886,8 +897,8 @@ function CertificationTab({ slug }: { slug: string }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <DSCard>
                 <DSCardHeader
-                    title="Tenant Certification"
-                    subtitle="Run production-readiness checks against this tenant's live Odoo configuration"
+                    title="Go-live test"
+                    subtitle="Checks that the app works with this client's Odoo before employees get the company code"
                     action={<Btn variant="outline" leftIcon={<RefreshCw size={14} />} onClick={load} disabled={loading}>Refresh</Btn>}
                 />
                 <DSCardContent>
@@ -897,9 +908,10 @@ function CertificationTab({ slug }: { slug: string }) {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 14, borderRadius: 10, background: 'var(--warn-soft)', border: '1px solid var(--warn-line)' }}>
                             <ShieldCheck size={20} color="#B45309" />
                             <div>
-                                <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--warn)' }}>No certification run yet</div>
+                                <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--warn)' }}>Not run yet</div>
                                 <div style={{ fontSize: 13, color: 'var(--warn)', marginTop: 2 }}>
-                                    Activation is blocked until this tenant has a PASS or WARN certification run.
+                                    Pick one employee below and click Run test. Safe mode only reads from Odoo.
+                                    When it passes, activate the client from Billing to get the company code.
                                 </div>
                             </div>
                         </div>
@@ -938,12 +950,20 @@ function CertificationTab({ slug }: { slug: string }) {
                             </div>
                         </div>
                     )}
+                    {!loading && latest && latest.status !== 'fail' && !hasCompanyCode && (
+                        <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: 12, borderRadius: 10, background: 'var(--pos-soft)', border: '1px solid var(--pos-line)' }}>
+                            <span style={{ fontSize: 13, color: 'var(--pos)', flex: 1 }}>
+                                Test passed. Next: activate the client to create the company code employees sign in with.
+                            </span>
+                            <Btn onClick={onOpenBilling} leftIcon={<Zap size={14} />}>Go to Activate</Btn>
+                        </div>
+                    )}
                     {error && <div style={{ marginTop: 12, fontSize: 13, color: 'var(--neg)', padding: 10, borderRadius: 8, background: 'var(--neg-soft)', border: '1px solid var(--neg-line)' }}>{error}</div>}
                 </DSCardContent>
             </DSCard>
 
             <DSCard>
-                <DSCardHeader title="Run Certification" subtitle="Credentials are used for this run only and are never stored in the report" />
+                <DSCardHeader title="Run the test" subtitle="Pick an employee from Odoo. No barcode or PIN needed: employees sign in to the app with their work email." />
                 <DSCardContent>
                     <div style={{ display: 'grid', gridTemplateColumns: '180px 1fr', gap: 14, marginBottom: 16 }}>
                         <DSField label="Mode">
@@ -967,13 +987,29 @@ function CertificationTab({ slug }: { slug: string }) {
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        {employees.map((employee, index) => (
+                        {employees.map((employee, index) => employee.login_method === 'odoo_employee' ? (
+                            <div key={index} style={{ display: 'grid', gridTemplateColumns: '170px 1fr 36px', gap: 8, alignItems: 'start', padding: 10, border: '1px solid var(--line)', borderRadius: 10 }}>
+                                <DSField label="How to find them">
+                                    <DSSelectInput value={employee.login_method} onChange={e => updateEmployee(index, { login_method: e.target.value as CertificationEmployeeInput['login_method'], identifier: '' })} options={LOGIN_METHODS} />
+                                </DSField>
+                                <OdooEmployeePicker
+                                    slug={slug}
+                                    value={employee.identifier}
+                                    onPick={picked => updateEmployee(index, { identifier: picked ? String(picked.id) : '', label: picked?.name ?? `Employee ${index + 1}` })}
+                                />
+                                <div style={{ paddingTop: 29 }}>
+                                    <Btn variant="ghost" onClick={() => removeEmployee(index)} disabled={employees.length === 1} aria-label="Remove employee">
+                                        <Minus size={14} />
+                                    </Btn>
+                                </div>
+                            </div>
+                        ) : (
                             <div key={index} style={{ display: 'grid', gridTemplateColumns: '1fr 170px 1fr 1fr 120px 36px', gap: 8, alignItems: 'end', padding: 10, border: '1px solid var(--line)', borderRadius: 10 }}>
                                 <DSField label="Label">
                                     <DSTextInput value={employee.label ?? ''} onChange={e => updateEmployee(index, { label: e.target.value })} />
                                 </DSField>
-                                <DSField label="Login method">
-                                    <DSSelectInput value={employee.login_method} onChange={e => updateEmployee(index, { login_method: e.target.value as CertificationEmployeeInput['login_method'] })} options={LOGIN_METHODS} />
+                                <DSField label="How to find them">
+                                    <DSSelectInput value={employee.login_method} onChange={e => updateEmployee(index, { login_method: e.target.value as CertificationEmployeeInput['login_method'], identifier: '' })} options={LOGIN_METHODS} />
                                 </DSField>
                                 <DSField label="Identifier">
                                     <DSTextInput value={employee.identifier} onChange={e => updateEmployee(index, { identifier: e.target.value })} placeholder="barcode, id, or email" />
@@ -994,7 +1030,7 @@ function CertificationTab({ slug }: { slug: string }) {
                     <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
                         <Btn variant="outline" leftIcon={<Plus size={14} />} onClick={addEmployee} disabled={employees.length >= 3}>Add employee</Btn>
                         <Btn leftIcon={<ClipboardCheck size={14} />} onClick={runCertification} disabled={running || employees.some(e => !e.identifier.trim())}>
-                            {running ? 'Running certification...' : 'Run Certification'}
+                            {running ? 'Running the test…' : 'Run test'}
                         </Btn>
                     </div>
                 </DSCardContent>

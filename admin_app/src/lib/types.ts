@@ -146,7 +146,17 @@ export interface CertificationEmployeeInput {
     identifier: string;
     pin?: string;
     work_email?: string;
-    login_method: 'barcode_pin' | 'employee_id_pin' | 'work_email_pin' | 'activation_invite';
+    login_method: 'odoo_employee' | 'barcode_pin' | 'employee_id_pin' | 'work_email_pin' | 'activation_invite';
+}
+
+/** An employee in the client's Odoo, as offered for the go-live test. */
+export interface OdooEmployeeOption {
+    id: number;
+    name: string;
+    work_email: string | null;
+    job_title: string | null;
+    has_barcode: boolean;
+    has_pin: boolean;
 }
 
 export interface CertificationScenarioResult {

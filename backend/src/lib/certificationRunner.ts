@@ -173,7 +173,15 @@ async function resolveEmployee(
     }
 
     let employee: any;
-    if (input.login_method === 'barcode_pin') {
+    if (input.login_method === 'odoo_employee') {
+        // Picked from the client's Odoo by the operator: no barcode or PIN is
+        // needed, because employees sign in to the app with their work email.
+        const employeeId = Number.parseInt(input.identifier, 10);
+        const domain = /^\d+$/.test(input.identifier) && Number.isInteger(employeeId)
+            ? [['id', '=', employeeId]]
+            : [['work_email', '=', input.identifier.toLowerCase()]];
+        employee = await readFirst(client, uid, 'hr.employee', domain, ['id', 'name', 'company_id', 'work_email']);
+    } else if (input.login_method === 'barcode_pin') {
         const result: any = await client.searchEmployee(uid, input.identifier, input.pin ?? '');
         employee = Array.isArray(result) ? result[0] : undefined;
         if (employee?.id && !employee.company_id) {
