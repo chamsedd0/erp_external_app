@@ -8,7 +8,7 @@ export const STATUS_META: Record<StatusKey, { label: string; color: string; mean
     overdue:   { label: 'Payment overdue', color: 'var(--neg)',    meaning: 'Renewal date passed without payment' },
     suspended: { label: 'Suspended',       color: 'var(--warn)',   meaning: 'App access paused until paid' },
     cancelled: { label: 'Cancelled',       color: 'var(--text-3)', meaning: 'No longer a client' },
-    draft:     { label: 'Setup pending',   color: 'var(--text-3)', meaning: 'Waiting for Odoo details to activate' },
+    draft:     { label: 'Setup pending',   color: 'var(--text-3)', meaning: 'Setup not finished, see the checklist' },
 };
 
 export function statusMeta(status: string) {

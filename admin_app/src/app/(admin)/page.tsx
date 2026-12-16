@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Plus, ChevronRight } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { Tenant } from '@/lib/types';
+import { currentStep, setupSteps, type CertificationOutcome } from '@/lib/setup-steps';
 import { DSCard, DSCardHeader, DSStatCard } from '@/components/ui/primitives';
 
 export const dynamic = 'force-dynamic';
@@ -22,18 +23,23 @@ interface AttentionItem {
 }
 
 /** What the operator should act on today, most urgent first. */
-function buildAttention(tenants: Tenant[]): AttentionItem[] {
+function buildAttention(tenants: Tenant[], certStatus: Record<string, CertificationOutcome>): AttentionItem[] {
     const items: AttentionItem[] = [];
     for (const t of tenants) {
         const base = { slug: t.slug, name: t.name.trim() };
         const s = t.subscription_status;
+        // Setup first, with the same wording as the client page's checklist.
+        const setup = s === 'cancelled' ? null : currentStep(setupSteps({
+            tenant: t, certStatus: certStatus[t.slug] ?? null, appUsers: t.registered_app_users ?? 0,
+        }));
+        if (setup) {
+            items.push({ ...base, reason: `${setup.title}: ${setup.text}`, action: setup.action?.label ?? 'Open', tone: setup.failed ? 'var(--neg)' : 'var(--warn)', rank: 2 });
+        }
         if (s === 'overdue') {
             const late = t.subscription_renewal ? Math.abs(daysUntil(t.subscription_renewal)) : 0;
             items.push({ ...base, reason: `Payment ${late} days late, ${money(monthly(t))} a month`, action: 'Follow up', tone: 'var(--neg)', rank: 0 });
         } else if (s === 'suspended') {
             items.push({ ...base, reason: 'Employees are locked out until payment', action: 'Review', tone: 'var(--warn)', rank: 1 });
-        } else if (s === 'draft') {
-            items.push({ ...base, reason: 'Odoo details missing, cannot activate yet', action: 'Finish setup', tone: 'var(--text-3)', rank: 2 });
         } else if (t.subscription_renewal && (s === 'active' || s === 'trial')) {
             const d = daysUntil(t.subscription_renewal);
             if (d < 0) {
@@ -63,7 +69,12 @@ export default async function OverviewPage() {
     const unpaid = billed.filter((t) => t.subscription_status === 'overdue').length;
     const appUsers = tenants.reduce((sum, t) => sum + (t.registered_app_users ?? 0), 0);
     const pipeline = live.filter((t) => !isBilled(t.subscription_status)).reduce((s, t) => s + monthly(t), 0);
-    const attention = buildAttention(tenants);
+    // Go-live results only matter for clients without a company code yet (few).
+    const notActivated = tenants.filter(t => !t.subscription_number && t.subscription_status !== 'cancelled');
+    const certStatus: Record<string, CertificationOutcome> = Object.fromEntries(await Promise.all(
+        notActivated.map(async t => [t.slug, await api.getLatestCertification(t.slug).then(r => r.run?.status ?? null).catch(() => null)] as const),
+    ));
+    const attention = buildAttention(tenants, certStatus);
     const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
     return (

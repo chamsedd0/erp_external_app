@@ -2,9 +2,11 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ChevronLeft, Pencil } from 'lucide-react';
 import { api } from '@/lib/api';
-import type { CertificationRun, Tenant } from '@/lib/types';
+import type { Tenant } from '@/lib/types';
 import { DSStatusBadge, DSPlanBadge, MiniStat } from '@/components/ui/primitives';
 import { statusMeta } from '@/lib/status';
+import { isSetupComplete, setupSteps } from '@/lib/setup-steps';
+import { SetupChecklist } from '@/components/setup-checklist';
 import { ClientDetailTabs } from './client-detail-tabs';
 
 export const dynamic = 'force-dynamic';
@@ -23,36 +25,8 @@ interface NextStep {
     link?: { href: string; label: string };
 }
 
-/**
- * Setup comes first: until a client has a company code, nobody can sign in
- * to the app, whatever its subscription status says.
- */
-function setupStep(t: Tenant, cert: CertificationRun | null): NextStep | null {
-    if (!t.odoo_url || !t.odoo_db || t.has_odoo_login === false) {
-        return { text: 'Add the Odoo address, database and login.', tone: 'accent', link: { href: `/clients/${t.slug}/edit`, label: 'Edit details' } };
-    }
-    if (t.subscription_number) return null;
-    if (!cert) {
-        return {
-            text: 'Employees cannot sign in yet because this client has no company code. First run the Go-live test with one employee picked from their Odoo (no barcode or PIN needed).',
-            tone: 'accent',
-            link: { href: '?tab=certification', label: 'Open Go-live test' },
-        };
-    }
-    if (cert.status === 'fail') {
-        return { text: 'The last Go-live test failed. Open it to see what to fix in Odoo, then run it again.', tone: 'warn', link: { href: '?tab=certification', label: 'Open Go-live test' } };
-    }
-    return {
-        text: 'The Go-live test passed. Activate the client to create the company code employees sign in with.',
-        tone: 'accent',
-        link: { href: '?tab=billing', label: 'Activate in Billing' },
-    };
-}
-
-/** One sentence telling the operator what this client needs next, or null. */
-function nextStep(t: Tenant, cert: CertificationRun | null): NextStep | null {
-    const setup = setupStep(t, cert);
-    if (setup) return setup;
+/** Once setup is done: one sentence telling the operator what this client needs next, or null. */
+function nextStep(t: Tenant): NextStep | null {
     switch (t.subscription_status) {
         case 'trial':
             if (t.subscription_renewal && new Date(t.subscription_renewal).getTime() < Date.now()) {
@@ -86,7 +60,13 @@ export default async function ClientDetailPage({
 
     if (!tenant) notFound();
 
-    const step = nextStep(tenant, certification);
+    const steps = setupSteps({
+        tenant,
+        certStatus: certification?.status ?? null,
+        appUsers: stats?.registered_app_users ?? tenant.registered_app_users ?? 0,
+    });
+    const settingUp = !isSetupComplete(steps) && tenant.subscription_status !== 'cancelled';
+    const step = settingUp ? null : nextStep(tenant);
     const amount = stats?.billing_monthly_amount ?? tenant.billing_monthly_amount ?? tenant.monthly_amount;
 
     return (
@@ -111,6 +91,8 @@ export default async function ClientDetailPage({
                     Edit details
                 </Link>
             </div>
+
+            {settingUp && <SetupChecklist clientName={tenant.name.trim()} steps={steps} />}
 
             {step && (
                 <div className={`next-step next-step-${step.tone}`}>
